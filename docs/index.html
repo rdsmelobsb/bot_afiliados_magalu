@@ -22,6 +22,15 @@
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Chakra+Petch:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-BW7D7MRDVE"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag("js", new Date());
+      gtag("config", "G-BW7D7MRDVE");
+    </script>
     <style>
       :root {
         --bg-obsidian: #0A0B0E;
@@ -490,6 +499,7 @@
         <nav class="links-nav" aria-label="Links oficiais da Gamestore" style="margin-top: 16px;">
           <a
             class="link-card link-card--primary stagger-item"
+            data-destino="telegram"
             href="https://t.me/promosgeektech"
             target="_blank"
             rel="noopener noreferrer"
@@ -519,6 +529,7 @@
 
           <a
             class="link-card link-card--ml stagger-item"
+            data-destino="mercadolivre"
             href="https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true"
             target="_blank"
             rel="noopener noreferrer"
@@ -544,6 +555,7 @@
 
           <a
             class="link-card link-card--magalu stagger-item"
+            data-destino="magalu"
             href="https://www.magazinevoce.com.br/magazinedealz/"
             target="_blank"
             rel="noopener noreferrer"
@@ -570,6 +582,7 @@
 
           <a
             class="link-card link-card--fb stagger-item"
+            data-destino="facebook"
             href="https://www.facebook.com/people/Gamestore/100094708423836/"
             target="_blank"
             rel="noopener noreferrer"
@@ -617,6 +630,17 @@
         const handle = "@promosgeektech";
         let timerId = null;
 
+        document.querySelectorAll("a[data-destino]").forEach(function (link) {
+          link.addEventListener("click", function () {
+            if (typeof window.gtag === "function") {
+              window.gtag("event", "click_destino", {
+                destino: link.getAttribute("data-destino"),
+                link_url: link.getAttribute("href"),
+              });
+            }
+          });
+        });
+
         if (!btn || !label) return;
 
         btn.addEventListener("click", async function () {
@@ -646,6 +670,9 @@
           }
 
           btn.classList.add("is-copied");
+          if (typeof window.gtag === "function") {
+            window.gtag("event", "copy_handle", { handle: handle });
+          }
           label.textContent = ok ? "Copiado: @promosgeektech" : "Canal: @promosgeektech";
           if (live) {
             live.textContent = label.textContent;

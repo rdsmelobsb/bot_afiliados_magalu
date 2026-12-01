@@ -24,6 +24,8 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertIn("matt_tool=61727000", self.html)
         self.assertIn("matt_word=rafaelmelo825", self.html)
         self.assertIn('rel="noopener noreferrer"', self.html)
+        self.assertIn("G-BW7D7MRDVE", self.html)
+        self.assertIn("click_destino", self.html)
 
     def test_acessibilidade_seguranca_e_sem_placeholders(self):
         self.assertIn(":focus-visible", self.html)
