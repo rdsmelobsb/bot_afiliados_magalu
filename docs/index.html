@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gamestore | Radar de Ofertas Gamer e Tech</title>
+    <meta
+      name="description"
+      content="Achados de games, hardware e tech conferidos contra 180 dias de preço. Entre no canal VIP @promosgeektech ou acesse as vitrines oficiais."
+    />
+    <meta name="theme-color" content="#0A0B0E" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gamestore | Radar de Ofertas Gamer e Tech" />
+    <meta
+      property="og:description"
+      content="Achados de games, hardware e tech conferidos contra 180 dias de preço."
+    />
+    <link rel="icon" type="image/png" href="./assets/logo-gamestore.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Chakra+Petch:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-obsidian: #0A0B0E;
+        --surface-card: #13161D;
+        --surface-card-hover: #1A1F2B;
+        --border: rgba(255, 255, 255, 0.10);
+        --border-strong: rgba(255, 255, 255, 0.18);
+        --text-primary: #F5F7FA;
+        --text-muted: #9AA3B2;
+        --accent-volt: #D9FF00;
+        --accent-volt-hover: #E5FF4D;
+        --accent-ml: #FFE600;
+        --accent-magalu: #38BDF8;
+        --accent-fb: #4F8CFF;
+        --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
+        --font-body: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --radius-card: 16px;
+        --radius-pill: 8px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+        background-color: var(--bg-obsidian);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+
+      body {
+        position: relative;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+        background-size: 54px 54px;
+      }
+
+      .top-stripe {
+        width: 100%;
+        height: 4px;
+        background: var(--accent-volt);
+      }
+
+      .page-wrap {
+        width: 100%;
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 18px 16px 36px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .masthead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+        font-family: var(--font-display);
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .masthead-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-primary);
+      }
+
+      .masthead-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--accent-volt);
+        flex-shrink: 0;
+      }
+
+      .masthead-time {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hero {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-top: 2px;
+      }
+
+      .avatar-ring {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        padding: 2px;
+        background: linear-gradient(135deg, var(--accent-volt), var(--accent-magalu));
+        flex-shrink: 0;
+      }
+
+      .avatar-img {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        background: var(--surface-card);
+      }
+
+      .hero-text {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+
+      .hero-title {
+        font-family: var(--font-display);
+        font-size: 32px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .hero-handle {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--accent-volt);
+      }
+
+      .hero-desc {
+        margin-top: 4px;
+        font-size: 13px;
+        line-height: 1.38;
+        color: var(--text-muted);
+      }
+
+      .facts-strip {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+
+      .fact-box {
+        background: var(--surface-card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 10px 8px;
+        text-align: center;
+      }
+
+      .fact-value {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 18px;
+        font-weight: 800;
+        line-height: 1.1;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .fact-label {
+        display: block;
+        margin-top: 3px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .links-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .link-card {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 66px;
+        padding: 13px 16px;
+        border-radius: var(--radius-card);
+        background: var(--surface-card);
+        border: 1px solid var(--border);
+        color: var(--text-primary);
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease;
+      }
+
+      .link-card:hover {
+        background: var(--surface-card-hover);
+        border-color: var(--border-strong);
+        transform: translateY(-1px);
+      }
+
+      .link-card:active {
+        transform: translateY(0);
+      }
+
+      .link-card:focus-visible,
+      .copy-btn:focus-visible {
+        outline: 2px solid var(--accent-volt);
+        outline-offset: 3px;
+      }
+
+      .link-card--primary {
+        min-height: 78px;
+        background: var(--accent-volt);
+        border-color: var(--accent-volt);
+        color: #0A0B0E;
+        box-shadow: 0 12px 30px rgba(217, 255, 0, 0.16);
+      }
+
+      .link-card--primary:hover {
+        background: var(--accent-volt-hover);
+        border-color: var(--accent-volt-hover);
+      }
+
+      .link-card--ml {
+        border-left: 4px solid var(--accent-ml);
+      }
+
+      .link-card--magalu {
+        border-left: 4px solid var(--accent-magalu);
+      }
+
+      .link-card--fb {
+        border-left: 4px solid var(--accent-fb);
+      }
+
+      .card-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--border);
+        overflow: hidden;
+      }
+
+      .link-card--primary .card-icon {
+        border-radius: 50%;
+        background: #0A0B0E;
+        border-color: rgba(10, 11, 14, 0.2);
+      }
+
+      .card-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .card-content {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .card-top-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .card-badge {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: #0A0B0E;
+        color: var(--accent-volt);
+        font-family: var(--font-display);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .card-title {
+        font-family: var(--font-display);
+        font-size: 21px;
+        font-weight: 800;
+        line-height: 1.08;
+        letter-spacing: 0.01em;
+      }
+
+      .card-sub {
+        font-size: 12.5px;
+        line-height: 1.35;
+        color: var(--text-muted);
+      }
+
+      .link-card--primary .card-sub {
+        color: rgba(10, 11, 14, 0.82);
+        font-weight: 600;
+      }
+
+      .card-arrow {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        opacity: 0.78;
+      }
+
+      .link-card--primary .card-arrow {
+        opacity: 1;
+      }
+
+      .copy-btn {
+        width: 100%;
+        min-height: 48px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: transparent;
+        border: 1px dashed var(--border-strong);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+      }
+
+      .copy-btn:hover {
+        background: var(--surface-card);
+        border-color: var(--accent-volt);
+      }
+
+      .copy-btn.is-copied {
+        background: rgba(217, 255, 0, 0.10);
+        border-style: solid;
+        border-color: var(--accent-volt);
+        color: var(--accent-volt);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .site-footer {
+        margin-top: 4px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        text-align: center;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+
+      @keyframes riseIn {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .stagger-item {
+        animation: riseIn 260ms ease both;
+      }
+      .stagger-item:nth-child(2) {
+        animation-delay: 45ms;
+      }
+      .stagger-item:nth-child(3) {
+        animation-delay: 90ms;
+      }
+      .stagger-item:nth-child(4) {
+        animation-delay: 135ms;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .stagger-item {
+          animation: none;
+        }
+        .link-card,
+        .copy-btn {
+          transition: none;
+        }
+        .link-card:hover {
+          transform: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-stripe" aria-hidden="true"></div>
+
+    <div class="page-wrap">
+      <header class="masthead">
+        <span class="masthead-brand">
+          <span class="masthead-dot" aria-hidden="true"></span>
+          <span>GAMESTORE / RADAR 180D</span>
+        </span>
+        <span class="masthead-time">3x ao dia</span>
+      </header>
+
+      <main>
+        <section class="hero" aria-label="Apresentação da Gamestore">
+          <div class="avatar-ring">
+            <img
+              class="avatar-img"
+              src="./assets/logo-gamestore.png"
+              alt="Logo oficial da Gamestore"
+              width="80"
+              height="80"
+            />
+          </div>
+          <div class="hero-text">
+            <h1 class="hero-title">Gamestore</h1>
+            <p class="hero-handle">@gamestore.afiliado</p>
+            <p class="hero-desc">
+              Achados de games, hardware e tech conferidos contra 180 dias de preço.
+            </p>
+          </div>
+        </section>
+
+        <section class="facts-strip" aria-label="Resumo do radar" style="margin-top: 16px;">
+          <div class="fact-box">
+            <span class="fact-value">180 dias</span>
+            <span class="fact-label">Histórico de preço</span>
+          </div>
+          <div class="fact-box">
+            <span class="fact-value">10h, 15h e 20h</span>
+            <span class="fact-label">Horário de Brasília</span>
+          </div>
+          <div class="fact-box">
+            <span class="fact-value">Grátis</span>
+            <span class="fact-label">Só oferta filtrada</span>
+          </div>
+        </section>
+
+        <nav class="links-nav" aria-label="Links oficiais da Gamestore" style="margin-top: 16px;">
+          <a
+            class="link-card link-card--primary stagger-item"
+            href="https://t.me/promosgeektech"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="card-icon">
+              <img
+                src="./assets/logo-telegram.png"
+                alt="Logo do canal @promosgeektech no Telegram"
+                width="44"
+                height="44"
+              />
+            </span>
+            <span class="card-content">
+              <span class="card-top-row">
+                <span class="card-badge">MAIS RÁPIDO</span>
+              </span>
+              <span class="card-title">Entrar no Telegram @promosgeektech</span>
+              <span class="card-sub">
+                Top 10 ofertas por rodada e alertas de menor preço registrado.
+              </span>
+            </span>
+            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+
+          <a
+            class="link-card link-card--ml stagger-item"
+            href="https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFE600" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+                <path d="M3 6h18"></path>
+                <path d="M16 10a4 4 0 0 1-8 0"></path>
+              </svg>
+            </span>
+            <span class="card-content">
+              <span class="card-title">Vitrine no Mercado Livre</span>
+              <span class="card-sub">
+                Seleção de games, periféricos e hardware em rafaelmelo825.
+              </span>
+            </span>
+            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+
+          <a
+            class="link-card link-card--magalu stagger-item"
+            href="https://www.magazinevoce.com.br/magazinedealz/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"></path>
+                <path d="M2 7h20"></path>
+              </svg>
+            </span>
+            <span class="card-content">
+              <span class="card-title">Loja Parceiro Magalu</span>
+              <span class="card-sub">
+                Ofertas direto na vitrine oficial magazinedealz.
+              </span>
+            </span>
+            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+
+          <a
+            class="link-card link-card--fb stagger-item"
+            href="https://www.facebook.com/people/Gamestore/100094708423836/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F8CFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
+              </svg>
+            </span>
+            <span class="card-content">
+              <span class="card-title">Página Gamestore no Facebook</span>
+              <span class="card-sub">
+                Reels, Stories e o Giro Gamestore de notícias às 15h.
+              </span>
+            </span>
+            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+        </nav>
+
+        <div style="margin-top: 12px;">
+          <button type="button" class="copy-btn" id="copy-handle-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+            </svg>
+            <span id="copy-handle-label">Copiar @promosgeektech</span>
+          </button>
+          <span class="sr-only" id="copy-live" aria-live="polite"></span>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        Links oficiais de afiliado do Mercado Livre e da Magalu. O preço é o mesmo para você e ajuda a manter o radar no ar.
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        const btn = document.getElementById("copy-handle-btn");
+        const label = document.getElementById("copy-handle-label");
+        const live = document.getElementById("copy-live");
+        const handle = "@promosgeektech";
+        let timerId = null;
+
+        if (!btn || !label) return;
+
+        btn.addEventListener("click", async function () {
+          let ok = false;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(handle);
+              ok = true;
+            } catch (_) {
+              ok = false;
+            }
+          }
+          if (!ok) {
+            const ta = document.createElement("textarea");
+            ta.value = handle;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+              ok = document.execCommand("copy");
+            } catch (_) {
+              ok = false;
+            }
+            document.body.removeChild(ta);
+          }
+
+          btn.classList.add("is-copied");
+          label.textContent = ok ? "Copiado: @promosgeektech" : "Canal: @promosgeektech";
+          if (live) {
+            live.textContent = label.textContent;
+          }
+          if (timerId) clearTimeout(timerId);
+          timerId = setTimeout(function () {
+            btn.classList.remove("is-copied");
+            label.textContent = "Copiar @promosgeektech";
+            if (live) live.textContent = "";
+          }, 2600);
+        });
+      })();
+    </script>
+  </body>
+</html>

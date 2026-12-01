@@ -130,6 +130,10 @@ flowchart TD
 │   ├── backgrounds/                   # B-Rolls 9:16 (Google Flow) opcionais para fundo de Reels
 │   ├── outros/                        # Vinheta outro_gamestore.mp4 (2s) opcional para fechamento
 │   └── PROMPTS_GOOGLE_FLOW.md         # Guia e prompts prontos para gerar ativos no Google Flow
+├── docs/
+│   ├── assets/                        # Logos otimizadas para a página Link na Bio
+│   ├── .nojekyll                      # Entrega estática direta no GitHub Pages
+│   └── index.html                     # Página Link na Bio (GitHub Pages: Settings > Pages > /docs)
 ├── GEMINI.md                          # Regras técnicas e workflow do projeto
 ├── ESTRATEGIA_90_DIAS.md              # Plano estratégico 90d (FB + IG + TG e Amazon Brasil)
 ├── magalu_scrapper.py                 # Orquestrador principal (Scrapers, Radar 180d, Gemini e Canais)
