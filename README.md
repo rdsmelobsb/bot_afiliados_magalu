@@ -107,7 +107,7 @@ flowchart TD
 | **Facebook `Gamestore` (Reels)** | **1 MP4 9:16** (Nicho Gamer) | **1 Reel MP4 9:16** (Safe Zone) | **HyperFrames + Thalita** + link no **1º comentário** — **100% Grátis** |
 | **Telegram** (`@promosgeektech`) | **Top 10** (Mínima Histórica + Queda Real) | **1 Card 4:5** (`GIRO GAMESTORE`) | Foto JPEG + Copy + Botão Inline — **100% Grátis** |
 | **E-mail (Gmail)** | **20 + CSV** | — | Resumo HTML + planilha CSV — **100% Grátis** |
-| **Instagram `Gamestore`** | *Mês 2* (`IG_ENABLED=false`) | *Mês 2* (`IG_ENABLED=false`) | Reuso de CDN Meta + Graph API (`/{ig_user_id}/media`) |
+| **Instagram `@gamestore.afiliado`** | **1 Reel + 2 Stories 9:16** (`IG_ENABLED=true`) | **Card 4:5 + Story 9:16 + Reel** | Resumable Upload binário (Reels) + Reuso CDN Meta (Stories/Feed) + polling `FINISHED` — **100% Grátis** |
 | **X (Twitter) / Threads** | **Desativado** | **Desativado** | `X_ENABLED=false` e `THREADS_ENABLED=false` (contas pessoais) |
 
 ### 5. Dashboard HTML Offline (`dashboard_generator.py`)
@@ -122,9 +122,14 @@ flowchart TD
 │   └── workflows/
 │       └── alpha-profit-bot.yml       # Pipeline Actions (Releases SQLite + Execução + Artifacts)
 ├── tests/
-│   ├── test_storage_db.py             # Testes da camada SQLite 180d, migração e integridade
+│   ├── test_storage_db.py             # Testes da camada SQLite 180d, migração, AMZ_ e integridade
 │   ├── test_radar_e_parser.py         # Testes do Radar 180d (mediana/warm-up) e parser Gemini
-│   └── test_rss_editorial.py          # Testes do motor RSS (noticia_id, retry, Card 4:5, Story 9:16, Reel)
+│   ├── test_rss_editorial.py          # Testes do motor RSS (noticia_id, retry, Card 4:5, Story 9:16, Reel)
+│   ├── test_amazon_scraper.py         # Testes do coletor Amazon BR (tag, imagem HD, circuit breaker, cotas)
+│   ├── test_instagram_publisher.py    # Testes da Graph API IG (Resumable Upload, CDN Meta, polling FINISHED)
+│   ├── test_ml_resiliencia.py         # Testes de paginação social e Circuit Breaker do Mercado Livre
+│   ├── test_media_flow_assets.py      # Testes de B-Rolls, Outro 2s e flags de mídia
+│   └── test_link_bio_page.py          # Testes da página Link na Bio (docs/index.html)
 ├── .gitignore                         # Ignora *.db, *.db.gz, caches e media_output/
 ├── assets/
 │   ├── backgrounds/                   # B-Rolls 9:16 (Google Flow) opcionais para fundo de Reels
@@ -137,6 +142,8 @@ flowchart TD
 ├── GEMINI.md                          # Regras técnicas e workflow do projeto
 ├── ESTRATEGIA_90_DIAS.md              # Plano estratégico 90d (FB + IG + TG e Amazon Brasil)
 ├── magalu_scrapper.py                 # Orquestrador principal (Scrapers, Radar 180d, Gemini e Canais)
+├── amazon_scraper.py                  # Coletor Amazon Brasil (tag rdsmelobsb-20, AMZ_, Circuit Breaker)
+├── instagram_publisher.py             # Cliente Instagram Graph API (Resumable Upload + Reuso CDN Meta)
 ├── storage_db.py                      # Camada SQLite 180d + CLI (--init/--migrate/--cleanup/--validate)
 ├── rss_editorial.py                   # Motor Editorial RSS Tech/Gamer (Card 4:5 + Story 9:16 + Reel 9:16)
 ├── media_generator.py                 # Fábrica 4:5 e 9:16 (HyperFrames GSAP + Thalita edge-tts + Pillow)
@@ -161,8 +168,11 @@ Configure em `Settings` → `Secrets and variables` → `Actions`:
 | `EMAIL_PASSWORD` | Secret | Senha de aplicativo do Gmail (16 dígitos) | Sim |
 | `DATA_REPO_TOKEN` | Secret | Token (PAT) com permissão `Contents: Read & Write` no repo privado de dados | Recomendado |
 | `DATA_REPO_OWNER_NAME` | Variable | Repo privado das Releases do SQLite (ex: `usuario/alpha-profit-data`) | Recomendado |
+| `IG_USER_ID` | Secret | ID da conta profissional `@gamestore.afiliado` na Meta Graph API | Recomendado |
+| `AMAZON_ASSOCIATE_TAG` | Secret | Tag de Associado Amazon Brasil (padrão `rdsmelobsb-20`) | Recomendado |
 | `FACEBOOK_MAX_POSTS` / `TELEGRAM_MAX_POSTS` | Env (Workflow) | Limites anti-fadiga por rodada (`3` no Feed FB, `10` no Telegram) | Configurado |
-| `IG_ENABLED` / `AMAZON_ENABLED` | Env (Workflow) | Flags de preparação para Mês 2 (`false` na Semana 1) | Configurado |
+| `IG_ENABLED` / `AMAZON_ENABLED` | Env (Workflow) | Flags de ativação do Instagram (`true`) e Amazon Brasil (`true`) | Configurado |
+| `IG_REELS_ENABLED` / `IG_STORIES_ENABLED` / `IG_FEED_OFERTAS_ENABLED` | Env (Workflow) | Controle granular de formatos no Instagram (`true` / `true` / `false`) | Configurado |
 | `REEL_BROLL_ENABLED` / `REEL_OUTRO_ENABLED` | Env (Workflow) | Ativa B-Rolls (`assets/backgrounds/`) e Outro 2s (`assets/outros/`) nos Reels (`true` por padrão) | Configurado |
 | `X_*` / `THREADS_ACCESS_TOKEN` | Secret | Mantidos opcionais/inativos (`X_ENABLED=false`, `THREADS_ENABLED=false`) | Não |
 
@@ -208,11 +218,11 @@ python dashboard_generator.py
 - [x] Foco exclusivo em **Facebook `Gamestore` (Feed + Stories + Reels)**, **Telegram (`@promosgeektech`)** e **E-mail** (X e Threads desativados).
 - [x] Fábrica **HyperFrames + Thalita (`edge-tts`)** com Safe Zone de Reels + Cards 4:5 e Stories 9:16 sem narração.
 - [x] **Motor Editorial RSS** diário com copy humanizada anti-IA, `noticia_id`, retry automático e Card 4:5 + Story 9:16 + Reel 9:16.
-- [x] Suíte de testes automatizados (`tests/test_storage_db.py`, `tests/test_radar_e_parser.py`, `tests/test_rss_editorial.py`).
+- [x] Suíte de testes automatizados (**63 testes** em `tests/`).
 - [x] Calibração anti-fadiga Semana 1 (FB Top 3 + TG Top 10) e plano de 90 dias (`ESTRATEGIA_90_DIAS.md`) com agendamento via `cron-job.org`.
-- [ ] Mês 1–2: Publicação automática no Instagram Profissional (`IG_ENABLED=true`) via reuso de CDN Meta.
-- [ ] Mês 2: Integração Amazon Brasil (`AMAZON_ENABLED=true`, prefixo `AMZ_`, Radar 180d).
-- [ ] Mês 3: Dashboard v2 consolidado + CRO orientado a dados.
+- [x] Publicação automática no **Instagram Profissional (`@gamestore.afiliado`)** (`IG_ENABLED=true`) com Resumable Upload (Reels) + Reuso CDN Meta (Stories/Feed) e polling `FINISHED`.
+- [x] Base de integração **Amazon Brasil** (`amazon_scraper.py`, `AMZ_`, `rdsmelobsb-20`, cotas `10/5/5`, mídia `#FF9900`, Circuit Breaker anti-CAPTCHA) — *ajuste fino da variante HTML no runner em andamento*.
+- [ ] Mês 2–3: Dashboard v2 consolidado (KPIs Instagram + atribuição por canal/formato) + CRO orientado a dados.
 - [ ] Mês 7+: Canal/Comunidade no WhatsApp (fora de escopo nos Meses 1–6).
 
 ---
