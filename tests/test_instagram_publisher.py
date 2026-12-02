@@ -1,0 +1,137 @@
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+import instagram_publisher
+
+
+class TestInstagramPublisher(unittest.TestCase):
+    def test_obter_url_publica_foto_e_video_com_backoff(self):
+        resp_foto = MagicMock(status_code=200)
+        resp_foto.json.return_value = {
+            "images": [
+                {"height": 1920, "width": 1080, "source": "https://scontent.fbcdn.net/foto_hd.jpg"},
+                {"height": 720, "width": 405, "source": "https://scontent.fbcdn.net/foto_sd.jpg"},
+            ]
+        }
+        url_foto = instagram_publisher.obter_url_publica_foto_fb(
+            "photo_123", "tok_fb", http_get=MagicMock(return_value=resp_foto)
+        )
+        self.assertEqual(url_foto, "https://scontent.fbcdn.net/foto_hd.jpg")
+
+        resp_v1 = MagicMock(status_code=200)
+        resp_v1.json.return_value = {"id": "vid_123"}
+        resp_v2 = MagicMock(status_code=200)
+        resp_v2.json.return_value = {"id": "vid_123", "source": "https://video.fbcdn.net/reel.mp4"}
+        mock_get_vid = MagicMock(side_effect=[resp_v1, resp_v2])
+
+        url_vid = instagram_publisher.obter_url_publica_video_fb(
+            "vid_123", "tok_fb", max_tentativas=3, intervalo=0, http_get=mock_get_vid
+        )
+        self.assertEqual(url_vid, "https://video.fbcdn.net/reel.mp4")
+        self.assertEqual(mock_get_vid.call_count, 2)
+
+    def test_publicar_reel_ig_fluxo_completo_e_polling(self):
+        resp_create = MagicMock(status_code=200)
+        resp_create.json.return_value = {"id": "creation_99"}
+        resp_publish = MagicMock(status_code=200)
+        resp_publish.json.return_value = {"id": "ig_media_777"}
+        mock_post = MagicMock(side_effect=[resp_create, resp_publish])
+
+        resp_s1 = MagicMock(status_code=200)
+        resp_s1.json.return_value = {"status_code": "IN_PROGRESS"}
+        resp_s2 = MagicMock(status_code=200)
+        resp_s2.json.return_value = {"status_code": "FINISHED"}
+        mock_get = MagicMock(side_effect=[resp_s1, resp_s2])
+
+        media_id = instagram_publisher.publicar_reel_ig(
+            ig_user_id="178414000001",
+            page_token="tok_fb",
+            video_url="https://video.fbcdn.net/reel.mp4",
+            caption="Oferta testada no radar! Link na Bio.",
+            timeout_segundos=10,
+            intervalo=0,
+            http_get=mock_get,
+            http_post=mock_post,
+        )
+        self.assertEqual(media_id, "ig_media_777")
+        self.assertEqual(mock_post.call_count, 2)
+        self.assertEqual(mock_get.call_count, 2)
+
+    def test_aguardar_container_ig_aborta_em_error_e_timeout(self):
+        resp_err = MagicMock(status_code=200)
+        resp_err.json.return_value = {"status_code": "ERROR"}
+        mock_get_err = MagicMock(return_value=resp_err)
+        self.assertFalse(
+            instagram_publisher.aguardar_container_ig(
+                "c_err", "tok", timeout_segundos=10, intervalo=0, http_get=mock_get_err
+            )
+        )
+        self.assertEqual(mock_get_err.call_count, 1)
+
+        resp_prog = MagicMock(status_code=200)
+        resp_prog.json.return_value = {"status_code": "IN_PROGRESS"}
+        self.assertFalse(
+            instagram_publisher.aguardar_container_ig(
+                "c_slow", "tok", timeout_segundos=0, intervalo=0, http_get=MagicMock(return_value=resp_prog)
+            )
+        )
+
+    def test_publicar_story_e_feed_ig_e_erro_permissao_isolado(self):
+        resp_ok_c = MagicMock(status_code=200)
+        resp_ok_c.json.return_value = {"id": "c_story"}
+        resp_ok_p = MagicMock(status_code=200)
+        resp_ok_p.json.return_value = {"id": "ig_story_1"}
+        mid = instagram_publisher.publicar_story_ig(
+            "178414000001",
+            "tok_fb",
+            "https://scontent.fbcdn.net/story.jpg",
+            http_post=MagicMock(side_effect=[resp_ok_c, resp_ok_p]),
+        )
+        self.assertEqual(mid, "ig_story_1")
+
+        resp_403 = MagicMock(status_code=403, text='{"error":{"message":"Missing instagram_content_publish"}}')
+        mid_fail = instagram_publisher.publicar_foto_feed_ig(
+            "178414000001",
+            "tok_fb",
+            "https://scontent.fbcdn.net/feed.jpg",
+            "Legenda limpa",
+            http_post=MagicMock(return_value=resp_403),
+        )
+        self.assertIsNone(mid_fail)
+
+    def test_formatar_legenda_ig_sem_urls_e_com_cta_bio_telegram(self):
+        op = {
+            "sku_selecionado": "AMZ_B0HC8SHWS3",
+            "nome_produto": "Controle DualSense PS5",
+            "loja": "Amazon Brasil",
+            "preco_atual": 349.9,
+            "percentual_desconto": 20.0,
+            "menor_preco_historico": True,
+            "preco_medio_historico": 420.0,
+            "url_afiliado": "https://www.amazon.com.br/dp/B0HC8SHWS3?tag=rdsmelobsb-20",
+            "copy_venda": {
+                "titulo": "Controle DualSense PS5",
+                "corpo": "Veja em https://www.amazon.com.br/dp/B0HC8SHWS3 — queda real.",
+                "cta": "Garanta agora!",
+            },
+        }
+        legenda = instagram_publisher.formatar_legenda_ig(op, preco_antigo=439.9)
+        self.assertNotIn("https://", legenda)
+        self.assertNotIn("http://", legenda)
+        self.assertIn("Link na Bio", legenda)
+        self.assertIn("@promosgeektech", legenda)
+        self.assertIn("MENOR PREÇO", legenda)
+
+    def test_workflow_expoe_ig_user_id_e_flags(self):
+        from pathlib import Path
+        wf_path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "alpha-profit-bot.yml"
+        conteudo = wf_path.read_text(encoding="utf-8")
+        self.assertIn("IG_ENABLED: 'true'", conteudo)
+        self.assertIn("IG_USER_ID: ${{ secrets.IG_USER_ID }}", conteudo)
+        self.assertIn("IG_REELS_ENABLED: 'true'", conteudo)
+        self.assertIn("IG_STORIES_ENABLED: 'true'", conteudo)
+
+
+if __name__ == "__main__":
+    unittest.main()

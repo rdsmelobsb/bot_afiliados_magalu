@@ -1,0 +1,384 @@
+import logging
+import os
+import re
+import time
+
+try:
+    import requests
+except ImportError:  # pragma: no cover
+    requests = None
+
+GRAPH_API_BASE = "https://graph.facebook.com/v21.0"
+_RE_URL = re.compile(r"https?://\S+", re.IGNORECASE)
+
+
+def _env_bool(nome, default=False):
+    val = os.getenv(nome)
+    if val is None:
+        return bool(default)
+    return str(val).strip().lower() in ("1", "true", "yes", "on", "sim")
+
+
+def ig_habilitado():
+    """Retorna True somente quando IG_ENABLED=true."""
+    return _env_bool("IG_ENABLED", False)
+
+
+def limpar_urls_legenda_ig(texto):
+    """Remove URLs cruas (não clicáveis no Instagram) preservando quebras de linha."""
+    limpo = _RE_URL.sub("", str(texto or ""))
+    linhas = [re.sub(r"[ \t]{2,}", " ", ln).strip() for ln in limpo.splitlines()]
+    return "\n".join(linhas).strip()
+
+
+def formatar_legenda_ig(oportunidade, preco_antigo=None):
+    """Formata legenda limpa para o Instagram (@gamestore.afiliado) sem links e com CTA para Link na Bio + Telegram."""
+    copy = oportunidade.get("copy_venda", {}) or {}
+    titulo = limpar_urls_legenda_ig(copy.get("titulo") or oportunidade.get("nome_produto") or "Super Oferta!")
+    corpo = limpar_urls_legenda_ig(copy.get("corpo") or "")
+    cta = limpar_urls_legenda_ig(copy.get("cta") or "Aproveite antes que o preço suba!")
+    preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
+    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+
+    loja_raw = str(oportunidade.get("loja", "") or "").lower()
+    if "amazon" in loja_raw:
+        badge = "🟠 [AMAZON BR]"
+    elif "mercado" in loja_raw:
+        badge = "🟡 [MERCADO LIVRE]"
+    else:
+        badge = "🔵 [MAGALU]"
+
+    linhas = [badge]
+    if oportunidade.get("menor_preco_historico"):
+        media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
+        if media_ant > preco_atual:
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+        else:
+            linhas.append("📉 MENOR PREÇO REGISTRADO!")
+
+    linhas.extend([f"🔥 {titulo}", ""])
+    if corpo:
+        linhas.extend([corpo, ""])
+
+    if preco_antigo and float(preco_antigo) > preco_atual:
+        linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
+    if desconto >= 5:
+        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+    else:
+        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f}")
+
+    linhas.extend([
+        "",
+        f"⚡ {cta}",
+        "🔗 Link direto no Link na Bio (@gamestore.afiliado)",
+        "📢 Alertas em tempo real no Telegram: @promosgeektech",
+        "",
+        "#Promocao #Oferta #Gamer #Tech #SetupGamer",
+    ])
+    return "\n".join(linhas)
+
+
+def resolver_ig_user_id(page_token, ig_user_id=None, http_get=None):
+    """Retorna IG_USER_ID configurado ou tenta descobrir via /me/accounts?fields=instagram_business_account."""
+    cand = (ig_user_id or os.getenv("IG_USER_ID") or "").strip()
+    if cand:
+        return cand
+    if not page_token:
+        return ""
+    if http_get is None:
+        if requests is None:
+            return ""
+        http_get = requests.get
+    try:
+        resp = http_get(
+            f"{GRAPH_API_BASE}/me/accounts",
+            params={"fields": "id,name,instagram_business_account", "access_token": page_token},
+            timeout=12,
+        )
+        if getattr(resp, "status_code", 0) == 200:
+            for conta in (resp.json() or {}).get("data", []):
+                ig_acc = conta.get("instagram_business_account") or {}
+                if ig_acc.get("id"):
+                    return str(ig_acc["id"])
+    except Exception as e:
+        logging.warning(f"Falha ao descobrir IG_USER_ID via /me/accounts: {e}")
+    return ""
+
+
+def obter_url_publica_foto_fb(photo_id, page_token, http_get=None):
+    """Consulta a URL pública de maior resolução na CDN da Meta a partir de um photo_id do Facebook."""
+    if not photo_id or not page_token:
+        return ""
+    if http_get is None:
+        if requests is None:
+            return ""
+        http_get = requests.get
+    try:
+        resp = http_get(
+            f"{GRAPH_API_BASE}/{photo_id}",
+            params={"fields": "images", "access_token": page_token},
+            timeout=12,
+        )
+        if getattr(resp, "status_code", 0) == 200:
+            imagens = (resp.json() or {}).get("images") or []
+            if imagens and isinstance(imagens, list):
+                return str(imagens[0].get("source") or "").strip()
+        else:
+            logging.warning(
+                f"📸 [IG CDN] Falha ao consultar images de photo_id={photo_id} "
+                f"(status={getattr(resp, 'status_code', 0)})."
+            )
+    except Exception as e:
+        logging.warning(f"📸 [IG CDN] Exceção ao consultar photo_id={photo_id}: {e}")
+    return ""
+
+
+def obter_url_publica_video_fb(video_id, page_token, max_tentativas=4, intervalo=5.0, http_get=None):
+    """Consulta a URL pública MP4 (source) na CDN da Meta com backoff curto após upload no Facebook."""
+    if not video_id or not page_token:
+        return ""
+    if http_get is None:
+        if requests is None:
+            return ""
+        http_get = requests.get
+
+    for tentativa in range(1, max(1, int(max_tentativas)) + 1):
+        try:
+            resp = http_get(
+                f"{GRAPH_API_BASE}/{video_id}",
+                params={"fields": "source", "access_token": page_token},
+                timeout=12,
+            )
+            if getattr(resp, "status_code", 0) == 200:
+                src = str((resp.json() or {}).get("source") or "").strip()
+                if src:
+                    return src
+        except Exception as e:
+            logging.warning(f"🎬 [IG CDN] Exceção na tentativa {tentativa} para video_id={video_id}: {e}")
+
+        if tentativa < max_tentativas and intervalo > 0:
+            time.sleep(intervalo)
+
+    logging.warning(f"🎬 [IG CDN] URL source indisponível para video_id={video_id} após {max_tentativas} tentativas.")
+    return ""
+
+
+def aguardar_container_ig(creation_id, page_token, timeout_segundos=60, intervalo=5.0, http_get=None):
+    """Faz polling no status_code do container de mídia do Instagram até FINISHED (ou aborta em ERROR/EXPIRED/timeout)."""
+    if not creation_id or not page_token:
+        return False
+    if http_get is None:
+        if requests is None:
+            return False
+        http_get = requests.get
+
+    deadline = time.monotonic() + max(0, float(timeout_segundos))
+    while True:
+        try:
+            resp = http_get(
+                f"{GRAPH_API_BASE}/{creation_id}",
+                params={"fields": "status_code", "access_token": page_token},
+                timeout=12,
+            )
+            if getattr(resp, "status_code", 0) == 200:
+                status = str((resp.json() or {}).get("status_code") or "").upper()
+                if status == "FINISHED":
+                    return True
+                if status in ("ERROR", "EXPIRED"):
+                    logging.warning(f"⚠️ [IG] Container {creation_id} falhou com status_code={status}.")
+                    return False
+        except Exception as e:
+            logging.warning(f"⚠️ [IG] Exceção no polling do container {creation_id}: {e}")
+
+        if time.monotonic() >= deadline:
+            logging.warning(f"⚠️ [IG] Timeout ({timeout_segundos}s) aguardando container {creation_id}.")
+            return False
+        if intervalo > 0:
+            time.sleep(intervalo)
+
+
+def _publicar_container_ig(ig_user_id, page_token, creation_id, http_post):
+    try:
+        resp_pub = http_post(
+            f"{GRAPH_API_BASE}/{ig_user_id}/media_publish",
+            data={"creation_id": creation_id, "access_token": page_token},
+            timeout=20,
+        )
+        if getattr(resp_pub, "status_code", 0) == 200:
+            return str((resp_pub.json() or {}).get("id") or "").strip() or None
+        logging.warning(
+            f"⚠️ [IG] Falha em /media_publish ({getattr(resp_pub, 'status_code', 0)}): "
+            f"{getattr(resp_pub, 'text', '')[:300]}"
+        )
+    except Exception as e:
+        logging.warning(f"⚠️ [IG] Exceção em /media_publish: {e}")
+    return None
+
+
+def publicar_foto_feed_ig(ig_user_id, page_token, image_url, caption, http_post=None):
+    """Publica foto no Feed do Instagram via Graph API (2 etapas: /media -> /media_publish)."""
+    if not ig_user_id or not page_token or not image_url:
+        return None
+    if http_post is None:
+        if requests is None:
+            return None
+        http_post = requests.post
+    try:
+        resp = http_post(
+            f"{GRAPH_API_BASE}/{ig_user_id}/media",
+            data={
+                "image_url": image_url,
+                "caption": limpar_urls_legenda_ig(caption),
+                "access_token": page_token,
+            },
+            timeout=20,
+        )
+        if getattr(resp, "status_code", 0) != 200:
+            logging.warning(
+                f"⚠️ [IG Feed] Falha ao criar container ({getattr(resp, 'status_code', 0)}): "
+                f"{getattr(resp, 'text', '')[:300]}"
+            )
+            return None
+        creation_id = (resp.json() or {}).get("id")
+        if not creation_id:
+            return None
+        return _publicar_container_ig(ig_user_id, page_token, creation_id, http_post)
+    except Exception as e:
+        logging.warning(f"⚠️ [IG Feed] Exceção ao publicar foto: {e}")
+        return None
+
+
+def publicar_story_ig(ig_user_id, page_token, image_url, http_post=None):
+    """Publica Story 9:16 estático no Instagram via Graph API (media_type=STORIES)."""
+    if not ig_user_id or not page_token or not image_url:
+        return None
+    if http_post is None:
+        if requests is None:
+            return None
+        http_post = requests.post
+    try:
+        resp = http_post(
+            f"{GRAPH_API_BASE}/{ig_user_id}/media",
+            data={
+                "media_type": "STORIES",
+                "image_url": image_url,
+                "access_token": page_token,
+            },
+            timeout=20,
+        )
+        if getattr(resp, "status_code", 0) != 200:
+            logging.warning(
+                f"⚠️ [IG Story] Falha ao criar container ({getattr(resp, 'status_code', 0)}): "
+                f"{getattr(resp, 'text', '')[:300]}"
+            )
+            return None
+        creation_id = (resp.json() or {}).get("id")
+        if not creation_id:
+            return None
+        return _publicar_container_ig(ig_user_id, page_token, creation_id, http_post)
+    except Exception as e:
+        logging.warning(f"⚠️ [IG Story] Exceção ao publicar story: {e}")
+        return None
+
+
+def publicar_reel_ig(
+    ig_user_id,
+    page_token,
+    video_url,
+    caption,
+    timeout_segundos=60,
+    intervalo=5.0,
+    http_get=None,
+    http_post=None,
+):
+    """Publica Reel 9:16 no Instagram via Graph API (media_type=REELS + polling FINISHED + /media_publish)."""
+    if not ig_user_id or not page_token or not video_url:
+        return None
+    if http_post is None:
+        if requests is None:
+            return None
+        http_post = requests.post
+    try:
+        resp = http_post(
+            f"{GRAPH_API_BASE}/{ig_user_id}/media",
+            data={
+                "media_type": "REELS",
+                "video_url": video_url,
+                "caption": limpar_urls_legenda_ig(caption),
+                "share_to_feed": "true",
+                "access_token": page_token,
+            },
+            timeout=25,
+        )
+        if getattr(resp, "status_code", 0) != 200:
+            logging.warning(
+                f"⚠️ [IG Reel] Falha ao criar container ({getattr(resp, 'status_code', 0)}): "
+                f"{getattr(resp, 'text', '')[:300]}"
+            )
+            return None
+        creation_id = (resp.json() or {}).get("id")
+        if not creation_id:
+            return None
+        if not aguardar_container_ig(
+            creation_id,
+            page_token,
+            timeout_segundos=timeout_segundos,
+            intervalo=intervalo,
+            http_get=http_get,
+        ):
+            return None
+        return _publicar_container_ig(ig_user_id, page_token, creation_id, http_post)
+    except Exception as e:
+        logging.warning(f"⚠️ [IG Reel] Exceção ao publicar Reel: {e}")
+        return None
+
+
+def espelhar_foto_fb_no_ig(photo_id, page_token, caption, ig_user_id=None, http_get=None, http_post=None):
+    """Helper isolado: obtém URL da CDN Meta de photo_id e publica no Feed do Instagram."""
+    if not ig_habilitado():
+        return None
+    ig_id = resolver_ig_user_id(page_token, ig_user_id=ig_user_id, http_get=http_get)
+    if not ig_id:
+        logging.warning("⚠️ [IG Feed] IG_USER_ID não configurado/encontrado. Pulando espelhamento.")
+        return None
+    img_url = obter_url_publica_foto_fb(photo_id, page_token, http_get=http_get)
+    if not img_url:
+        return None
+    media_id = publicar_foto_feed_ig(ig_id, page_token, img_url, caption, http_post=http_post)
+    if media_id:
+        logging.info(f"📸 [IG Feed] Publicado com sucesso no Instagram (media_id={media_id})!")
+    return media_id
+
+
+def espelhar_story_fb_no_ig(photo_id, page_token, ig_user_id=None, http_get=None, http_post=None):
+    """Helper isolado: obtém URL da CDN Meta de photo_id e publica como Story 9:16 no Instagram."""
+    if not ig_habilitado() or not _env_bool("IG_STORIES_ENABLED", True):
+        return None
+    ig_id = resolver_ig_user_id(page_token, ig_user_id=ig_user_id, http_get=http_get)
+    if not ig_id:
+        logging.warning("⚠️ [IG Story] IG_USER_ID não configurado/encontrado. Pulando espelhamento.")
+        return None
+    img_url = obter_url_publica_foto_fb(photo_id, page_token, http_get=http_get)
+    if not img_url:
+        return None
+    media_id = publicar_story_ig(ig_id, page_token, img_url, http_post=http_post)
+    if media_id:
+        logging.info(f"📱 [IG Story] Publicado com sucesso no Instagram (media_id={media_id})!")
+    return media_id
+
+
+def espelhar_reel_fb_no_ig(video_id, page_token, caption, ig_user_id=None, http_get=None, http_post=None):
+    """Helper isolado: obtém URL MP4 da CDN Meta de video_id e publica como Reel no Instagram."""
+    if not ig_habilitado() or not _env_bool("IG_REELS_ENABLED", True):
+        return None
+    ig_id = resolver_ig_user_id(page_token, ig_user_id=ig_user_id, http_get=http_get)
+    if not ig_id:
+        logging.warning("⚠️ [IG Reel] IG_USER_ID não configurado/encontrado. Pulando espelhamento.")
+        return None
+    vid_url = obter_url_publica_video_fb(video_id, page_token, http_get=http_get)
+    if not vid_url:
+        return None
+    media_id = publicar_reel_ig(ig_id, page_token, vid_url, caption, http_get=http_get, http_post=http_post)
+    if media_id:
+        logging.info(f"🎬 [IG Reel] Publicado com sucesso no Instagram (media_id={media_id})!")
+    return media_id

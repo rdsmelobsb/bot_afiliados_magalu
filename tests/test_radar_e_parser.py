@@ -468,7 +468,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         for flag in (
             "X_ENABLED: 'false'",
             "THREADS_ENABLED: 'false'",
-            "IG_ENABLED: 'false'",
+            "IG_ENABLED: 'true'",
             "AMAZON_ENABLED: 'true'",
             "FACEBOOK_MAX_POSTS: '3'",
             "TELEGRAM_MAX_POSTS: '10'",

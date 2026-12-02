@@ -1074,8 +1074,16 @@ def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comen
             )
             if resp_photo.status_code == 200:
                 dp = resp_photo.json()
-                post_id = dp.get("post_id") or dp.get("id")
+                photo_id_fb = dp.get("id")
+                post_id = dp.get("post_id") or photo_id_fb
                 logging.info(f"📘 Card 4:5 editorial publicado no Facebook Gamestore (post_id: {post_id})!")
+                try:
+                    import instagram_publisher
+                    if instagram_publisher.ig_habilitado() and photo_id_fb:
+                        legenda_ig = f"{texto_limpo}\n\n🔗 Links e ofertas no Link na Bio (@gamestore.afiliado)\n📢 Telegram: @promosgeektech"
+                        instagram_publisher.espelhar_foto_fb_no_ig(photo_id_fb, page_token, legenda_ig)
+                except Exception as ig_err:
+                    logging.warning(f"⚠️ [IG Feed Editorial] Falha isolada: {ig_err}")
             else:
                 logging.warning(f"Facebook editorial /photos falhou ({resp_photo.status_code}), tentando /feed.")
         except Exception as exc:
@@ -1175,6 +1183,13 @@ def publicar_reel_editorial_facebook(mp4_path, texto_facebook, url_oferta_coment
                     )
                 except Exception:
                     pass
+            try:
+                import instagram_publisher
+                if instagram_publisher.ig_habilitado() and video_id:
+                    legenda_ig = f"{sanitizar_texto_sem_urls(texto_facebook)}\n\n🔗 Link na Bio (@gamestore.afiliado) | Telegram: @promosgeektech"
+                    instagram_publisher.espelhar_reel_fb_no_ig(video_id, page_token, legenda_ig)
+            except Exception as ig_err:
+                logging.warning(f"⚠️ [IG Reel Editorial] Falha isolada: {ig_err}")
             return True
         logging.warning(f"Facebook Reel editorial finish falhou ({r_fin.status_code}): {r_fin.text}")
     except Exception as exc:
@@ -1211,6 +1226,12 @@ def publicar_story_editorial_facebook(story_path):
         )
         if r_st.status_code == 200:
             logging.info("📱 Story editorial 9:16 publicado no Facebook Gamestore!")
+            try:
+                import instagram_publisher
+                if instagram_publisher.ig_habilitado() and photo_id:
+                    instagram_publisher.espelhar_story_fb_no_ig(photo_id, page_token)
+            except Exception as ig_err:
+                logging.warning(f"⚠️ [IG Story Editorial] Falha isolada: {ig_err}")
             return True
         logging.warning(f"Facebook Story editorial falhou ({r_st.status_code}): {r_st.text}")
     except Exception as exc:

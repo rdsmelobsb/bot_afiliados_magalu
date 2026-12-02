@@ -3019,6 +3019,13 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                         )
                     except Exception:
                         pass
+                try:
+                    import instagram_publisher
+                    if instagram_publisher.ig_habilitado() and video_id:
+                        legenda_ig = instagram_publisher.formatar_legenda_ig(op, preco_antigo=preco_antigo)
+                        instagram_publisher.espelhar_reel_fb_no_ig(video_id, page_token, legenda_ig)
+                except Exception as ig_err:
+                    logging.warning(f"⚠️ [IG Reel] Falha isolada ao espelhar Reel de oferta: {ig_err}")
             else:
                 logging.warning(f"Facebook Reels finish falhou ({r_fin.status_code}): {r_fin.text}")
         except Exception as e:
@@ -3058,6 +3065,14 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
             if r_st.status_code == 200:
                 stories_ok += 1
                 logging.info(f"📱 Facebook Story {stories_ok}/{max_stories} publicado com sucesso!")
+                try:
+                    import instagram_publisher
+                    if instagram_publisher.ig_habilitado() and photo_id:
+                        instagram_publisher.espelhar_story_fb_no_ig(photo_id, page_token)
+                        if idx < max_stories:
+                            time.sleep(5)
+                except Exception as ig_err:
+                    logging.warning(f"⚠️ [IG Story] Falha isolada ao espelhar Story de oferta: {ig_err}")
             else:
                 logging.warning(f"Facebook Story falhou ({r_st.status_code}): {r_st.text}")
         except Exception as e:

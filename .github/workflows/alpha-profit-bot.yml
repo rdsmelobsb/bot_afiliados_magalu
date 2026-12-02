@@ -95,7 +95,11 @@ jobs:
         env:
           X_ENABLED: 'false'
           THREADS_ENABLED: 'false'
-          IG_ENABLED: 'false'
+          IG_ENABLED: 'true'
+          IG_REELS_ENABLED: 'true'
+          IG_STORIES_ENABLED: 'true'
+          IG_FEED_OFERTAS_ENABLED: 'false'
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
           AMAZON_ENABLED: 'true'
           AMAZON_ASSOCIATE_TAG: ${{ secrets.AMAZON_ASSOCIATE_TAG }}
           FACEBOOK_MAX_POSTS: '3'
