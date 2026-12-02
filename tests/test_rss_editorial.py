@@ -357,8 +357,20 @@ class TestRSSEditorial(unittest.TestCase):
         self.assertTrue(os.path.exists(res_ok["card_path"]))
         self.assertEqual(chamadas, {"facebook": 1, "telegram": 1, "x": 0, "threads": 0})
         self.assertEqual(res_ok["canais"], ["facebook", "telegram"])
+        ref_brt = rss_editorial.agora_brt(agora_utc).replace(tzinfo=None)
         self.assertTrue(
-            storage_db.pauta_ja_publicada(self.conn, "https://www.adrenaline.com.br/games/dualsense-bateria-update")
+            storage_db.pauta_ja_publicada(
+                self.conn,
+                "https://www.adrenaline.com.br/games/dualsense-bateria-update",
+                agora=ref_brt,
+            )
+        )
+        self.assertFalse(
+            storage_db.pauta_ja_publicada(
+                self.conn,
+                "https://www.adrenaline.com.br/games/dualsense-bateria-update",
+                agora=ref_brt + timedelta(days=8),
+            )
         )
 
     def test_diagnostico_bloqueio_waf_http(self):
