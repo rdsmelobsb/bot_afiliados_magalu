@@ -171,8 +171,12 @@ class TestMediaFlowAssets(unittest.TestCase):
 
         self.assertEqual(res_sem_audio, reel_in)
         cmd_c1 = " ".join(cmds_concat[0])
-        self.assertIn("anullsrc=channel_layout=stereo:sample_rate=44100", cmd_c1)
+        self.assertIn("anullsrc=channel_layout=stereo:sample_rate=48000", cmd_c1)
         self.assertIn("concat=n=2:v=1:a=1[vout][aout]", cmd_c1)
+        self.assertIn("-use_editlist 0", cmd_c1)
+        self.assertIn("-flags +cgop", cmd_c1)
+        self.assertIn("-b:a 160k", cmd_c1)
+        self.assertIn("-shortest", cmd_c1)
         self.assertIn("y=1290", cmd_c1)
         self.assertIn("SIGA @PROMOSGEEKTECH", cmd_c1)
 

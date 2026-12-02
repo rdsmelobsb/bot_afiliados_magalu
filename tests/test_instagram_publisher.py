@@ -176,6 +176,55 @@ class TestInstagramPublisher(unittest.TestCase):
                 mock_post.call_args_list[1].args[0],
                 "https://rupload.facebook.com/ig-api-upload/v21.0/179123456",
             )
+            headers_up = mock_post.call_args_list[1].kwargs.get("headers") or {}
+            self.assertEqual(headers_up.get("Authorization"), "OAuth tok_fb")
+            self.assertEqual(headers_up.get("offset"), "0")
+            self.assertEqual(headers_up.get("file_size"), str(os.path.getsize(mp4_path)))
+            self.assertNotIn("Content-Type", headers_up)
+
+    def test_publicar_reel_ig_resumable_faz_retry_apos_processing_failed_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            mp4_path = os.path.join(tmp, "reel.mp4")
+            with open(mp4_path, "wb") as f:
+                f.write(b"\x00\x00\x00\x18ftypmp42FAKEVIDEO")
+
+            r_init1 = MagicMock(status_code=200)
+            r_init1.json.return_value = {
+                "id": "179000001",
+                "uri": "https://rupload.facebook.com/ig-api-upload/v21.0/179000001",
+            }
+            r_up_fail = MagicMock(
+                status_code=400,
+                text='{"debug_info":{"retriable":false,"type":"ProcessingFailedError","message":"Request processing failed"}}',
+            )
+            r_init2 = MagicMock(status_code=200)
+            r_init2.json.return_value = {
+                "id": "179000002",
+                "uri": "https://rupload.facebook.com/ig-api-upload/v21.0/179000002",
+            }
+            r_up_ok = MagicMock(status_code=200)
+            r_pub_ok = MagicMock(status_code=200)
+            r_pub_ok.json.return_value = {"id": "ig_reel_retry_ok"}
+            mock_post = MagicMock(side_effect=[r_init1, r_up_fail, r_init2, r_up_ok, r_pub_ok])
+
+            r_st = MagicMock(status_code=200)
+            r_st.json.return_value = {"status_code": "FINISHED", "status": "Finished"}
+            mock_get = MagicMock(return_value=r_st)
+
+            mid = instagram_publisher.publicar_reel_ig_resumable(
+                ig_user_id="178414000001",
+                page_token="tok_fb",
+                mp4_path=mp4_path,
+                caption="Reel com retry após ProcessingFailedError",
+                intervalo=0,
+                intervalo_retry=0,
+                max_tentativas=2,
+                http_get=mock_get,
+                http_post=mock_post,
+            )
+            self.assertEqual(mid, "ig_reel_retry_ok")
+            self.assertEqual(mock_post.call_count, 5)
 
 
 if __name__ == "__main__":

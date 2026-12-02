@@ -191,17 +191,17 @@ def anexar_outro_gamestore(
     next_idx = 2
 
     if reel_tem_audio:
-        a0_expr = "[0:a]aresample=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[a0]"
+        a0_expr = "[0:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a0]"
     else:
-        inputs.extend(["-f", "lavfi", "-t", f"{dur_reel:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"])
-        a0_expr = f"[{next_idx}:a]atrim=duration={dur_reel:.2f},aresample=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[a0]"
+        inputs.extend(["-f", "lavfi", "-t", f"{dur_reel:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
+        a0_expr = f"[{next_idx}:a]atrim=duration={dur_reel:.2f},aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a0]"
         next_idx += 1
 
     if outro_tem_audio:
-        a1_expr = "[1:a]aresample=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[a1]"
+        a1_expr = "[1:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a1]"
     else:
-        inputs.extend(["-f", "lavfi", "-t", f"{dur_outro:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"])
-        a1_expr = f"[{next_idx}:a]atrim=duration={dur_outro:.2f},aresample=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[a1]"
+        inputs.extend(["-f", "lavfi", "-t", f"{dur_outro:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
+        a1_expr = f"[{next_idx}:a]atrim=duration={dur_outro:.2f},aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a1]"
         next_idx += 1
 
     drawtext_cta = ""
@@ -239,11 +239,25 @@ def anexar_outro_gamestore(
         "-map", "[vout]",
         "-map", "[aout]",
         "-c:v", "libx264",
+        "-profile:v", "high",
+        "-level:v", "4.0",
+        "-pix_fmt", "yuv420p",
+        "-r", "30",
+        "-g", "60",
+        "-sc_threshold", "0",
+        "-flags", "+cgop",
         "-preset", "veryfast",
-        "-crf", "23",
+        "-crf", "24",
+        "-maxrate", "5M",
+        "-bufsize", "10M",
         "-c:a", "aac",
-        "-b:a", "128k",
+        "-profile:a", "aac_low",
+        "-ar", "48000",
+        "-ac", "2",
+        "-b:a", "160k",
+        "-use_editlist", "0",
         "-movflags", "+faststart",
+        "-shortest",
         destino_tmp,
     ]
 
@@ -251,7 +265,8 @@ def anexar_outro_gamestore(
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
         if res.returncode == 0 and os.path.exists(destino_tmp) and os.path.getsize(destino_tmp) > 10000:
             os.replace(destino_tmp, destino)
-            logging.info(f"⚡ Vinheta Outro Gamestore anexada ao Reel: {destino}")
+            tamanho_kb = os.path.getsize(destino) // 1024
+            logging.info(f"⚡ Vinheta Outro Gamestore anexada ao Reel ({tamanho_kb} KB): {destino}")
             return destino
         logging.warning(f"FFmpeg concat Outro falhou ({res.returncode}): {(res.stderr or '')[-400:]}")
     except Exception as exc:
@@ -678,8 +693,31 @@ def gerar_video_reel_mp4(
         audio_inputs = ["-i", audio_path]
         audio_idx = 2 if (broll_path and is_png_alpha) else 1
     else:
-        audio_inputs = ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+        audio_inputs = ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
         audio_idx = 2 if (broll_path and is_png_alpha) else 1
+
+    ig_encode_flags = [
+        "-c:v", "libx264",
+        "-profile:v", "high",
+        "-level:v", "4.0",
+        "-pix_fmt", "yuv420p",
+        "-r", str(fps),
+        "-g", str(fps * 2),
+        "-sc_threshold", "0",
+        "-flags", "+cgop",
+        "-preset", "veryfast",
+        "-crf", "24",
+        "-maxrate", "5M",
+        "-bufsize", "10M",
+        "-c:a", "aac",
+        "-profile:a", "aac_low",
+        "-ar", "48000",
+        "-ac", "2",
+        "-b:a", "160k",
+        "-use_editlist", "0",
+        "-movflags", "+faststart",
+        "-shortest",
+    ]
 
     if broll_path and is_png_alpha:
         filter_complex = (
@@ -701,12 +739,7 @@ def gerar_video_reel_mp4(
             "-map", "[v]",
             "-map", f"{audio_idx}:a",
             "-t", str(duracao_segundos),
-            "-c:v", "libx264",
-            "-preset", "veryfast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "128k",
-            "-movflags", "+faststart",
+            *ig_encode_flags,
             arquivo_saida,
         ]
     else:
@@ -725,12 +758,7 @@ def gerar_video_reel_mp4(
             *audio_inputs,
             "-vf", vf,
             "-t", str(duracao_segundos),
-            "-c:v", "libx264",
-            "-preset", "veryfast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "128k",
-            "-movflags", "+faststart",
+            *ig_encode_flags,
             arquivo_saida,
         ]
 

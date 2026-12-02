@@ -305,6 +305,8 @@ def publicar_reel_ig_resumable(
     caption,
     timeout_segundos=90,
     intervalo=5.0,
+    max_tentativas=2,
+    intervalo_retry=3.0,
     http_get=None,
     http_post=None,
 ):
@@ -315,63 +317,85 @@ def publicar_reel_ig_resumable(
         if requests is None:
             return None
         http_post = requests.post
-    try:
-        resp = http_post(
-            f"{GRAPH_API_BASE}/{ig_user_id}/media",
-            data={
-                "media_type": "REELS",
-                "upload_type": "resumable",
-                "caption": limpar_urls_legenda_ig(caption),
-                "share_to_feed": "true",
-                "access_token": page_token,
-            },
-            timeout=25,
-        )
-        if getattr(resp, "status_code", 0) != 200:
-            logging.warning(
-                f"⚠️ [IG Reel Resumable] Falha ao criar sessão ({getattr(resp, 'status_code', 0)}): "
-                f"{getattr(resp, 'text', '')[:300]}"
+
+    with open(mp4_path, "rb") as f_mp4:
+        mp4_bytes = f_mp4.read()
+    size_bytes = len(mp4_bytes)
+    size_kb = size_bytes // 1024
+    tentativas_total = max(1, int(max_tentativas))
+
+    for tentativa in range(1, tentativas_total + 1):
+        t0 = time.monotonic()
+        try:
+            resp = http_post(
+                f"{GRAPH_API_BASE}/{ig_user_id}/media",
+                data={
+                    "media_type": "REELS",
+                    "upload_type": "resumable",
+                    "caption": limpar_urls_legenda_ig(caption),
+                    "share_to_feed": "true",
+                    "access_token": page_token,
+                },
+                timeout=25,
             )
-            return None
-        data_c = resp.json() or {}
-        creation_id = data_c.get("id")
-        upload_uri = data_c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_id}"
-        if not creation_id:
-            return None
+            if getattr(resp, "status_code", 0) != 200:
+                logging.warning(
+                    f"⚠️ [IG Reel Resumable] Falha ao criar sessão (tentativa {tentativa}/{tentativas_total}, "
+                    f"status={getattr(resp, 'status_code', 0)}): {getattr(resp, 'text', '')[:300]}"
+                )
+                if tentativa < tentativas_total and intervalo_retry > 0:
+                    time.sleep(intervalo_retry)
+                continue
 
-        with open(mp4_path, "rb") as f_mp4:
-            mp4_bytes = f_mp4.read()
+            data_c = resp.json() or {}
+            creation_id = data_c.get("id")
+            upload_uri = data_c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_id}"
+            if not creation_id:
+                return None
 
-        resp_up = http_post(
-            upload_uri,
-            headers={
-                "Authorization": f"OAuth {page_token}",
-                "offset": "0",
-                "file_size": str(len(mp4_bytes)),
-                "Content-Type": "application/octet-stream",
-            },
-            data=mp4_bytes,
-            timeout=90,
-        )
-        if getattr(resp_up, "status_code", 0) != 200:
-            logging.warning(
-                f"⚠️ [IG Reel Resumable] Falha no upload binário ({getattr(resp_up, 'status_code', 0)}): "
-                f"{getattr(resp_up, 'text', '')[:300]}"
+            # Headers idênticos à especificação cURL oficial da Meta e ao upload de Facebook Reels
+            # (sem Content-Type: application/octet-stream, que pode causar ProcessingFailedError no rupload)
+            resp_up = http_post(
+                upload_uri,
+                headers={
+                    "Authorization": f"OAuth {page_token}",
+                    "offset": "0",
+                    "file_size": str(size_bytes),
+                },
+                data=mp4_bytes,
+                timeout=90,
             )
-            return None
+            elapsed = time.monotonic() - t0
+            if getattr(resp_up, "status_code", 0) != 200:
+                logging.warning(
+                    f"⚠️ [IG Reel Resumable] Falha no upload binário (tentativa {tentativa}/{tentativas_total}, "
+                    f"status={getattr(resp_up, 'status_code', 0)}, {size_kb} KB, {elapsed:.1f}s, "
+                    f"creation_id={creation_id}): {getattr(resp_up, 'text', '')[:300]}"
+                )
+                if tentativa < tentativas_total and intervalo_retry > 0:
+                    time.sleep(intervalo_retry)
+                continue
 
-        if not aguardar_container_ig(
-            creation_id,
-            page_token,
-            timeout_segundos=timeout_segundos,
-            intervalo=intervalo,
-            http_get=http_get,
-        ):
-            return None
-        return _publicar_container_ig(ig_user_id, page_token, creation_id, http_post)
-    except Exception as e:
-        logging.warning(f"⚠️ [IG Reel Resumable] Exceção ao publicar Reel: {e}")
-        return None
+            if not aguardar_container_ig(
+                creation_id,
+                page_token,
+                timeout_segundos=timeout_segundos,
+                intervalo=intervalo,
+                http_get=http_get,
+            ):
+                if tentativa < tentativas_total and intervalo_retry > 0:
+                    time.sleep(intervalo_retry)
+                continue
+            return _publicar_container_ig(ig_user_id, page_token, creation_id, http_post)
+        except Exception as e:
+            elapsed = time.monotonic() - t0
+            logging.warning(
+                f"⚠️ [IG Reel Resumable] Exceção ao publicar Reel (tentativa {tentativa}/{tentativas_total}, "
+                f"{size_kb} KB, {elapsed:.1f}s): {e}"
+            )
+            if tentativa < tentativas_total and intervalo_retry > 0:
+                time.sleep(intervalo_retry)
+    return None
 
 
 def publicar_reel_ig(
@@ -479,6 +503,8 @@ def espelhar_reel_fb_no_ig(
     if not media_id and video_id:
         vid_url = obter_url_publica_video_fb(video_id, page_token, http_get=http_get)
         if vid_url:
+            host_vid = vid_url.split("/")[2] if "://" in vid_url else "unknown"
+            logging.info(f"🎬 [IG Reel] Acionando fallback via video_url (host={host_vid})...")
             media_id = publicar_reel_ig(ig_id, page_token, vid_url, caption, http_get=http_get, http_post=http_post)
     if media_id:
         logging.info(f"🎬 [IG Reel] Publicado com sucesso no Instagram (media_id={media_id})!")
