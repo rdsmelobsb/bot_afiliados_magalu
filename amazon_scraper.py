@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import random
@@ -146,6 +147,44 @@ def calcular_comissao_amazon(categoria_nome, nome_produto):
     return 9.0
 
 
+def extrair_melhor_imagem_amazon(raw_dynamic_image, fallback_src=""):
+    """
+    Extrai a URL de imagem de maior resolução a partir do JSON `data-a-dynamic-image`
+    (suportando images-na.ssl-images-amazon.com e m.media-amazon.com) com fallback para `src`.
+    """
+    dyn = str(raw_dynamic_image or "").strip()
+    if dyn.startswith("{"):
+        try:
+            parsed = json.loads(dyn)
+            if isinstance(parsed, dict) and parsed:
+                melhor_url = ""
+                melhor_area = -1
+                for url_cand, dims in parsed.items():
+                    url_s = str(url_cand or "").strip()
+                    if not url_s.startswith("http"):
+                        continue
+                    area = 0
+                    if isinstance(dims, (list, tuple)) and len(dims) >= 2:
+                        try:
+                            area = int(dims[0]) * int(dims[1])
+                        except (TypeError, ValueError):
+                            area = 0
+                    if area >= melhor_area:
+                        melhor_area = area
+                        melhor_url = url_s
+                if melhor_url:
+                    return melhor_url
+        except Exception:
+            m_url = re.search(r"https?://[^\s\"'\\}]+", dyn)
+            if m_url:
+                return m_url.group(0)
+
+    fb = str(fallback_src or "").strip()
+    if fb and not fb.startswith("data:image") and fb.startswith("http"):
+        return fb
+    return ""
+
+
 def normalizar_imagem_amazon(url_imagem):
     """Promove miniaturas _AC_UL320_ da m.media-amazon.com para alta resolução _AC_SL1000_."""
     url = str(url_imagem or "").strip()
@@ -214,11 +253,11 @@ class _AmazonCatalogHTMLParser(HTMLParser):
                         self._current["href"] = href
                     self._in_title_anchor = True
             elif tag == "img":
-                src = attrs_dict.get("data-a-dynamic-image") or attrs_dict.get("src") or ""
-                if src.startswith("{"):
-                    m_url = re.search(r"https://m\.media-amazon\.com/[^\"']+", src)
-                    src = m_url.group(0) if m_url else ""
-                if src and not src.startswith("data:image") and not self._current["img"]:
+                src = extrair_melhor_imagem_amazon(
+                    attrs_dict.get("data-a-dynamic-image"),
+                    attrs_dict.get("src"),
+                )
+                if src and not self._current["img"]:
                     self._current["img"] = src
                 alt = (attrs_dict.get("alt") or "").strip()
                 if alt and not self._current["img_alt"]:

@@ -78,6 +78,44 @@ class TestAmazonScraper(unittest.TestCase):
         self.assertGreater(item["comissao_percent"], 0)
         self.assertGreater(item["lucro_estimado_reais"], 0)
 
+    def test_parser_html_amazon_extrai_imagem_hd_images_na_e_data_a_dynamic_image(self):
+        html_real = """
+        <html><body>
+          <div data-asin="B0FPGF9J2J" class="_cDEzb_iveVideoWrapper_JJ34T">
+            <a class="a-link-normal" href="/PlayStation-5-Slim-Digital/dp/B0FPGF9J2J/ref=zg_bs_1">
+              <img
+                alt="PlayStation 5 Slim Digital 825GB"
+                src="https://images-na.ssl-images-amazon.com/images/I/71WCygaQDAL._AC_UL900_SR900,600_.jpg"
+                data-a-dynamic-image='{"https://images-na.ssl-images-amazon.com/images/I/71WCygaQDAL._AC_UL300_SR300,200_.jpg":[300,200],"https://images-na.ssl-images-amazon.com/images/I/71WCygaQDAL._AC_UL600_SR600,400_.jpg":[600,400],"https://images-na.ssl-images-amazon.com/images/I/71WCygaQDAL._AC_UL900_SR900,600_.jpg":[900,600]}'
+              />
+            </a>
+            <span class="p13n-sc-price">R$ 3.499,90</span>
+          </div>
+          <div data-asin="B0FY6X2XXY" class="_cDEzb_iveVideoWrapper_JJ34T">
+            <a class="a-link-normal" href="/Controle-DualSense/dp/B0FY6X2XXY/ref=zg_bs_2">
+              <img
+                alt="Controle sem fio PlayStation DualSense Branco"
+                src="https://images-na.ssl-images-amazon.com/images/I/51zRVFcqMLL._AC_UL900_SR900,600_.jpg"
+                data-a-dynamic-image="{json_quebrado"
+              />
+            </a>
+            <span class="p13n-sc-price">R$ 399,90</span>
+          </div>
+        </body></html>
+        """
+        itens = amazon_scraper.parsear_html_amazon_catalogo(
+            html_real, categoria_padrao="Games", tag="rdsmelobsb-20"
+        )
+        self.assertEqual(len(itens), 2)
+        self.assertEqual(
+            itens[0]["imagem_url"],
+            "https://images-na.ssl-images-amazon.com/images/I/71WCygaQDAL._AC_UL900_SR900,600_.jpg",
+        )
+        self.assertEqual(
+            itens[1]["imagem_url"],
+            "https://images-na.ssl-images-amazon.com/images/I/51zRVFcqMLL._AC_UL900_SR900,600_.jpg",
+        )
+
     def test_circuit_breaker_em_captcha_503_sem_bypass(self):
         resp_bloqueio = MagicMock()
         resp_bloqueio.status_code = 503
