@@ -231,6 +231,26 @@ class TestStorageDB(unittest.TestCase):
         self.assertEqual(payload["integrity_check"], "ok")
         self.assertEqual(payload["journal_mode"], "delete")
 
+    def test_inferir_loja_e_radar_180d_amazon(self):
+        self.assertEqual(storage_db.inferir_loja_por_sku("AMZ_B0HC8SHWS3"), "Amazon Brasil")
+        for dia in range(1, 7):
+            storage_db.registrar_preco_dia(
+                self.conn,
+                "AMZ_B0HC8SHWS3",
+                "",
+                199.9,
+                data_coleta=f"2026-05-0{dia}",
+            )
+        self.conn.commit()
+        st = storage_db.obter_estatisticas_sku(
+            self.conn,
+            "AMZ_B0HC8SHWS3",
+            "Amazon Brasil",
+            data_referencia="2026-05-10",
+        )
+        self.assertEqual(st["dias_observados"], 6)
+        self.assertEqual(st["mediana_180d"], 199.9)
+
 
 if __name__ == "__main__":
     unittest.main()

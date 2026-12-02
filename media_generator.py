@@ -316,6 +316,47 @@ def _centralizar_texto(draw, y, texto, fonte, cor, largura=WIDTH):
     return x, y, tw, th
 
 
+def _resolver_tema_loja(oportunidade):
+    """Resolve paleta, cores RGB/Hex e rótulo oficial da loja para Cards Pillow e Reels HyperFrames."""
+    url_af = str((oportunidade or {}).get("url_afiliado", "") or "").lower()
+    sku = str((oportunidade or {}).get("sku_selecionado") or (oportunidade or {}).get("sku") or "").upper()
+    loja_raw = str((oportunidade or {}).get("loja", "") or "").strip()
+    loja_l = loja_raw.lower()
+
+    if "amazon" in loja_l or "amazon.com" in url_af or sku.startswith("AMZ_"):
+        return {
+            "loja": "Amazon Brasil",
+            "label": "AMAZON BRASIL",
+            "accent_hex": "#FF9900",
+            "accent_rgb": (255, 153, 0),
+            "store_bg_hex": "#FF9900",
+            "store_bg_rgb": (255, 153, 0),
+            "store_fg_hex": "#0A0B0E",
+            "store_fg_rgb": (10, 11, 14),
+        }
+    if "mercado" in loja_l or "mercadolivre" in url_af or sku.startswith("ML_"):
+        return {
+            "loja": "Mercado Livre",
+            "label": "MERCADO LIVRE",
+            "accent_hex": "#D9FF00",
+            "accent_rgb": (217, 255, 0),
+            "store_bg_hex": "#FFE600",
+            "store_bg_rgb": (255, 230, 0),
+            "store_fg_hex": "#0A0B0E",
+            "store_fg_rgb": (10, 11, 14),
+        }
+    return {
+        "loja": "Magalu",
+        "label": "MAGALU OFICIAL",
+        "accent_hex": "#38BDF8",
+        "accent_rgb": (56, 189, 248),
+        "store_bg_hex": "#0086FF",
+        "store_bg_rgb": (0, 134, 255),
+        "store_fg_hex": "#FFFFFF",
+        "store_fg_rgb": (255, 255, 255),
+    }
+
+
 def gerar_card_vertical_9x16(
     oportunidade,
     img_bytes=None,
@@ -344,9 +385,8 @@ def gerar_card_vertical_9x16(
     titulo = (copy.get("titulo") or oportunidade.get("nome_produto") or "Super Oferta!").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    url_af = str(oportunidade.get("url_afiliado", "") or "")
-    loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_af.lower() else "Magalu")
-    is_ml = "mercado" in loja.lower()
+    tema_loja = _resolver_tema_loja(oportunidade)
+    is_ml = tema_loja["loja"] == "Mercado Livre"
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
 
     # Paleta Impeccable Tech Editorial
@@ -356,10 +396,10 @@ def gerar_card_vertical_9x16(
     cor_border = (42, 46, 58)      # hairline
     cor_text = (245, 247, 250)     # #F5F7FA
     cor_muted = (154, 163, 178)    # #9AA3B2
-    cor_accent = (217, 255, 0) if is_ml else (56, 189, 248)  # Volt Lime (ML) / Cyan (Magalu)
+    cor_accent = tema_loja["accent_rgb"]
     cor_danger = (255, 59, 48)     # #FF3B30
-    cor_store_bg = (255, 230, 0) if is_ml else (0, 134, 255)
-    cor_store_fg = (10, 11, 14) if is_ml else (255, 255, 255)
+    cor_store_bg = tema_loja["store_bg_rgb"]
+    cor_store_fg = tema_loja["store_fg_rgb"]
 
     # 1. Fundo obsidian + micro-grade arquitetônica + faixa superior de acento
     canvas = Image.new("RGB", (WIDTH, HEIGHT), cor_bg)
@@ -421,7 +461,7 @@ def gerar_card_vertical_9x16(
 
     # Selo da loja integrado (canto inferior esquerdo do palco)
     f_store = _carregar_fonte(28, bold=True)
-    texto_loja = "MERCADO LIVRE" if is_ml else "MAGALU OFICIAL"
+    texto_loja = tema_loja["label"]
     sb = draw.textbbox((0, 0), texto_loja, font=f_store)
     sw = (sb[2] - sb[0]) + 42
     sh = 54
@@ -771,14 +811,12 @@ def gerar_video_reel_hyperframes(
 
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    url_af = str(oportunidade.get("url_afiliado", "") or "")
-    loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_af.lower() else "Magalu")
-    is_ml = "mercado" in loja.lower()
+    tema_loja = _resolver_tema_loja(oportunidade)
 
-    store_label = "MERCADO LIVRE" if is_ml else "MAGALU OFICIAL"
-    store_bg = "#FFE600" if is_ml else "#0086FF"
-    store_fg = "#0A0B0E" if is_ml else "#FFFFFF"
-    accent_color = "#D9FF00" if is_ml else "#38BDF8"
+    store_label = tema_loja["label"]
+    store_bg = tema_loja["store_bg_hex"]
+    store_fg = tema_loja["store_fg_hex"]
+    accent_color = tema_loja["accent_hex"]
 
     preco_novo_str = f"R$ {preco_atual:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     bloco_preco_antigo = ""

@@ -96,7 +96,8 @@ jobs:
           X_ENABLED: 'false'
           THREADS_ENABLED: 'false'
           IG_ENABLED: 'false'
-          AMAZON_ENABLED: 'false'
+          AMAZON_ENABLED: 'true'
+          AMAZON_ASSOCIATE_TAG: ${{ secrets.AMAZON_ASSOCIATE_TAG }}
           FACEBOOK_MAX_POSTS: '3'
           TELEGRAM_MAX_POSTS: '10'
           EDITORIAL_ENABLED: 'true'

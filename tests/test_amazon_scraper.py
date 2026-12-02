@@ -1,0 +1,255 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import amazon_scraper
+import dashboard_generator
+import magalu_scrapper
+import media_generator
+
+
+class TestAmazonScraper(unittest.TestCase):
+    def test_extracao_asin_e_link_afiliado_sobrescreve_tag_alheia(self):
+        url_usuario = (
+            "https://www.amazon.com.br/CHAMTON-habilidade-Brinquedo-coordena%C3%A7%C3%A3o-"
+            "adolescentes/dp/B0HC8SHWS3?tag=rdsmelobsb-20&linkCode=as4&ref_=onb_gen_lnk"
+        )
+        self.assertEqual(amazon_scraper.extrair_asin_amazon(url_usuario), "B0HC8SHWS3")
+        self.assertEqual(
+            amazon_scraper.converter_link_afiliado_amazon(url_usuario, tag="rdsmelobsb-20"),
+            "https://www.amazon.com.br/dp/B0HC8SHWS3?tag=rdsmelobsb-20",
+        )
+
+        url_terceiro = "https://www.amazon.com.br/gp/product/B09V3KXJPB?tag=terceiro-20&ref=abc"
+        self.assertEqual(
+            amazon_scraper.converter_link_afiliado_amazon(url_terceiro, tag="rdsmelobsb-20"),
+            "https://www.amazon.com.br/dp/B09V3KXJPB?tag=rdsmelobsb-20",
+        )
+
+        self.assertEqual(
+            amazon_scraper.converter_link_afiliado_amazon("B08N5WRWNW", tag="rdsmelobsb-20"),
+            "https://www.amazon.com.br/dp/B08N5WRWNW?tag=rdsmelobsb-20",
+        )
+        self.assertEqual(
+            amazon_scraper.converter_link_afiliado_amazon("https://www.amazon.com.br/gp/bestsellers/videogames"),
+            "",
+        )
+
+    def test_parser_html_amazon_extrai_gamer_normaliza_imagem_e_filtra_banidos(self):
+        html_fixture = """
+        <html><body>
+          <div id="gridItemRoot">
+            <div data-asin="B09V3KXJPB" class="zg-grid-general-faceout">
+              <a class="a-link-normal" href="/Headset-Gamer-HyperX/dp/B09V3KXJPB/ref=zg_bs_1">
+                <img alt="Headset Gamer HyperX Cloud Alpha Sem Fio"
+                     src="https://m.media-amazon.com/images/I/61abc123._AC_UL320_.jpg" />
+                <div class="_cDEzb_p13n-sc-css-line-clamp-3_g3dy1">Headset Gamer HyperX Cloud Alpha Sem Fio</div>
+              </a>
+              <span class="_cDEzb_p13n-sc-price_3mJ9Z">R$ 1.299,90</span>
+            </div>
+          </div>
+          <div id="gridItemRoot">
+            <div data-asin="B07FRALDA1" class="zg-grid-general-faceout">
+              <a class="a-link-normal" href="/Fralda-Pampers/dp/B07FRALDA1/ref=zg_bs_2">
+                <img alt="Fralda Pampers Confort Sec G 60 unidades"
+                     src="https://m.media-amazon.com/images/I/51fralda._AC_UL320_.jpg" />
+                <div>Fralda Pampers Confort Sec G 60 unidades</div>
+              </a>
+              <span class="p13n-sc-price">R$ 89,90</span>
+            </div>
+          </div>
+        </body></html>
+        """
+        itens = amazon_scraper.parsear_html_amazon_catalogo(
+            html_fixture, categoria_padrao="Games", tag="rdsmelobsb-20"
+        )
+        self.assertEqual(len(itens), 1)
+        item = itens[0]
+        self.assertEqual(item["sku"], "AMZ_B09V3KXJPB")
+        self.assertEqual(item["loja"], "Amazon Brasil")
+        self.assertEqual(item["preco_atual"], 1299.9)
+        self.assertEqual(
+            item["url_afiliado"],
+            "https://www.amazon.com.br/dp/B09V3KXJPB?tag=rdsmelobsb-20",
+        )
+        self.assertIn("_AC_SL1000_.jpg", item["imagem_url"])
+        self.assertGreater(item["comissao_percent"], 0)
+        self.assertGreater(item["lucro_estimado_reais"], 0)
+
+    def test_circuit_breaker_em_captcha_503_sem_bypass(self):
+        resp_bloqueio = MagicMock()
+        resp_bloqueio.status_code = 503
+        resp_bloqueio.text = (
+            "<html><title>Amazon.com.br</title>"
+            "<body>Enter the characters you see below /errors/validateCaptcha</body></html>"
+        )
+        http_get = MagicMock(return_value=resp_bloqueio)
+
+        rotas = [
+            ("https://www.amazon.com.br/gp/bestsellers/videogames", "Games"),
+            ("https://www.amazon.com.br/gp/bestsellers/computers", "Informática"),
+            ("https://www.amazon.com.br/gp/bestsellers/electronics", "Áudio & Geek"),
+        ]
+        itens, stats = amazon_scraper.coletar_catalogo_amazon(
+            rotas=rotas,
+            tag="rdsmelobsb-20",
+            http_get=http_get,
+            max_rotas=3,
+            max_bloqueios=2,
+            pausa_segundos=0,
+        )
+        self.assertEqual(itens, [])
+        self.assertTrue(stats["circuit_breaker_ativado"])
+        self.assertEqual(http_get.call_count, 2)
+
+    def test_cotas_multiloja_3_lojas_e_fallback_15_5(self):
+        c_3 = magalu_scrapper.calcular_cotas_multiloja(
+            {"Mercado Livre": 30, "Magalu": 15, "Amazon Brasil": 15}, total=20
+        )
+        self.assertEqual(c_3, {"Mercado Livre": 10, "Magalu": 5, "Amazon Brasil": 5})
+
+        c_2 = magalu_scrapper.calcular_cotas_multiloja(
+            {"Mercado Livre": 30, "Magalu": 15, "Amazon Brasil": 0}, total=20
+        )
+        self.assertEqual(c_2, {"Mercado Livre": 15, "Magalu": 5, "Amazon Brasil": 0})
+
+        c_escassa = magalu_scrapper.calcular_cotas_multiloja(
+            {"Mercado Livre": 30, "Magalu": 15, "Amazon Brasil": 2}, total=20
+        )
+        self.assertEqual(c_escassa["Amazon Brasil"], 2)
+        self.assertEqual(sum(c_escassa.values()), 20)
+
+    def test_fallback_e_prompt_gemini_incluem_amazon(self):
+        candidatas = [
+            {
+                "sku": f"ML_{i}",
+                "nome_produto": f"Mouse Gamer ML Modelo {i}",
+                "loja": "Mercado Livre",
+                "categoria": "Informática",
+                "preco_atual": 150.0 + i,
+                "preco_antigo": 220.0 + i,
+                "percentual_desconto": 25.0,
+                "lucro_estimado_reais": 15.0,
+                "url_afiliado": f"https://www.mercadolivre.com.br/p/MLB{i}?matt_tool=61727000&matt_word=rafaelmelo825",
+            }
+            for i in range(6)
+        ] + [
+            {
+                "sku": f"MAGALU_{i}",
+                "nome_produto": f"Teclado Mecanico Magalu Modelo {i}",
+                "loja": "Magalu",
+                "categoria": "Informática",
+                "preco_atual": 200.0 + i,
+                "preco_antigo": 290.0 + i,
+                "percentual_desconto": 22.0,
+                "lucro_estimado_reais": 14.0,
+                "url_afiliado": f"https://www.magazinevoce.com.br/magazinedealz/p/{i}/",
+            }
+            for i in range(4)
+        ] + [
+            {
+                "sku": f"AMZ_B00000000{i}",
+                "nome_produto": f"Headset Gamer Amazon Modelo {i}",
+                "loja": "Amazon Brasil",
+                "categoria": "Games",
+                "preco_atual": 250.0 + i,
+                "preco_antigo": 350.0 + i,
+                "percentual_desconto": 28.0,
+                "lucro_estimado_reais": 22.0,
+                "url_afiliado": f"https://www.amazon.com.br/dp/B00000000{i}?tag=rdsmelobsb-20",
+            }
+            for i in range(4)
+        ]
+
+        cotas = {"Mercado Livre": 4, "Magalu": 2, "Amazon Brasil": 3}
+        prompt = magalu_scrapper.montar_prompt_usuario_gemini(candidatas, cotas_alvo=cotas)
+        self.assertIn("Amazon Brasil", prompt)
+
+        ops = magalu_scrapper.gerar_oportunidades_fallback(candidatas, cotas_alvo=cotas)
+        self.assertEqual(len(ops), 9)
+        lojas = {op["loja"] for op in ops}
+        self.assertEqual(lojas, {"Mercado Livre", "Magalu", "Amazon Brasil"})
+        self.assertEqual(sum(1 for op in ops if op["loja"] == "Amazon Brasil"), 3)
+
+    def test_badges_telegram_e_facebook_amazon(self):
+        op_amz = {
+            "sku_selecionado": "AMZ_B0HC8SHWS3",
+            "nome_produto": "Controle DualSense PS5",
+            "loja": "Amazon Brasil",
+            "preco_atual": 349.9,
+            "percentual_desconto": 20.0,
+            "url_afiliado": "https://www.amazon.com.br/dp/B0HC8SHWS3?tag=rdsmelobsb-20",
+            "copy_venda": {
+                "titulo": "Controle DualSense PS5",
+                "corpo": "Oferta verificada no radar.",
+                "cta": "Garanta agora!",
+            },
+        }
+        ident = magalu_scrapper._resolver_identidade_loja(op_amz)
+        self.assertEqual(ident["loja"], "Amazon Brasil")
+        self.assertIn("AMAZON BR", ident["badge_tg"])
+        self.assertIn("AMAZON", ident["btn_tg"])
+        self.assertEqual(ident["badge_fb"], "🟠 [AMAZON BR]")
+
+        texto_fb = magalu_scrapper.formatar_texto_facebook(op_amz, preco_antigo=439.9)
+        self.assertIn("🟠 [AMAZON BR]", texto_fb)
+        self.assertNotIn("https://", texto_fb)
+
+    def test_media_tema_amazon_e_geracao_card_pillow_9x16(self):
+        op_amz = {
+            "sku_selecionado": "AMZ_B0HC8SHWS3",
+            "nome_produto": "Controle DualSense PS5",
+            "loja": "Amazon Brasil",
+            "preco_atual": 349.9,
+            "percentual_desconto": 20.0,
+            "url_afiliado": "https://www.amazon.com.br/dp/B0HC8SHWS3?tag=rdsmelobsb-20",
+        }
+        tema = media_generator._resolver_tema_loja(op_amz)
+        self.assertEqual(tema["label"], "AMAZON BRASIL")
+        self.assertEqual(tema["store_bg_hex"], "#FF9900")
+        self.assertEqual(tema["accent_hex"], "#FF9900")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            card_path = os.path.join(tmp, "story_amazon.jpg")
+            gerado = media_generator.gerar_card_vertical_9x16(
+                op_amz, img_bytes=None, preco_antigo=439.9, modo="story", arquivo_saida=card_path
+            )
+            self.assertTrue(os.path.exists(gerado))
+            from PIL import Image
+            with Image.open(gerado) as im:
+                self.assertEqual(im.size, (1080, 1920))
+
+    def test_dashboard_retrocompativel_com_amazon(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hist_path = os.path.join(tmp, "historico_metricas.json")
+            html_path = os.path.join(tmp, "dashboard_acompanhamento.html")
+            # Registro legado sem raspados_amazon
+            with open(hist_path, "w", encoding="utf-8") as f:
+                f.write('[{"timestamp":"2026-05-01 10:00","raspados_ml":20,"raspados_magalu":10,"postados_telegram":10,"status":"OK"}]')
+
+            hist = dashboard_generator.registrar_metricas_execucao(
+                raspados_ml=15,
+                raspados_magalu=8,
+                raspados_amazon=14,
+                postados_telegram=10,
+                caminho=hist_path,
+            )
+            self.assertEqual(hist[-1]["raspados_amazon"], 14)
+            dashboard_generator.gerar_dashboard_html(hist, html_path)
+            conteudo = Path(html_path).read_text(encoding="utf-8")
+            self.assertIn("Amazon Brasil", conteudo)
+            self.assertIn("badge-amazon", conteudo)
+
+    def test_workflow_expoe_amazon_e_mantem_x_threads_desligados(self):
+        wf_path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "alpha-profit-bot.yml"
+        conteudo = wf_path.read_text(encoding="utf-8")
+        self.assertIn("AMAZON_ENABLED:", conteudo)
+        self.assertIn("AMAZON_ASSOCIATE_TAG:", conteudo)
+        self.assertIn("X_ENABLED: 'false'", conteudo)
+        self.assertIn("THREADS_ENABLED: 'false'", conteudo)
+
+
+if __name__ == "__main__":
+    unittest.main()

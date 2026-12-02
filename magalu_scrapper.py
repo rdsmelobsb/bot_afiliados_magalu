@@ -110,7 +110,7 @@ Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame
 * `preco_antigo`: Preço original (para cálculo de desconto).
 * `percentual_desconto`: (preco_antigo - preco_atual) / preco_antigo.
 * `categoria`: (Ex: 'Games', 'Hardware', 'Colecionáveis', 'Tecnologia', 'Celulares').
-* `loja`: Loja de origem ('Magalu' ou 'Mercado Livre').
+* `loja`: Loja de origem ('Magalu', 'Mercado Livre' ou 'Amazon Brasil').
 * `seller_id`: Identificador do vendedor ('magazineluiza' para 1P direto, nome da loja parceira para 3P, ou 'Mercado Livre Full').
 * `comissao_percent`: O percentual de comissão do afiliado (ex: 5.0 para 5%).
 * `lucro_estimado_reais`: O valor líquido estimado em R$ de comissão por venda (preco_atual * comissao_percent / 100).
@@ -1220,7 +1220,76 @@ def calcular_cotas_lojas(n_ml, n_mg, total=20, alvo_ml=15, alvo_mg=5):
     return q_ml, q_mg
 
 
-def montar_prompt_usuario_gemini(dados_json, qtd_ml=15, qtd_magalu=5, reforco_direto=False):
+def calcular_cotas_multiloja(disponiveis, alvos=None, total=20):
+    """
+    Calcula cotas proporcionais para 2+ lojas (ML, Magalu, Amazon Brasil, etc.)
+    respeitando o estoque disponível e redistribuindo sobras automaticamente.
+    Quando apenas ML e Magalu possuem estoque, preserva o alvo clássico 15 ML + 5 Magalu.
+    """
+    disp = {str(k): max(0, int(v or 0)) for k, v in (disponiveis or {}).items()}
+    if not disp:
+        return {}
+
+    meta_total = min(int(total), sum(disp.values()))
+    if meta_total <= 0:
+        return {k: 0 for k in disp}
+
+    if alvos is None:
+        amz_disp = disp.get("Amazon Brasil", 0)
+        if amz_disp > 0:
+            alvos_base = {"Mercado Livre": 10, "Magalu": 5, "Amazon Brasil": 5}
+        else:
+            alvos_base = {"Mercado Livre": 15, "Magalu": 5, "Amazon Brasil": 0}
+        # Garante chaves extras se existirem em disp
+        for k in disp:
+            alvos_base.setdefault(k, 0)
+    else:
+        alvos_base = {k: max(0, int(alvos.get(k, 0) or 0)) for k in disp}
+
+    cotas = {k: min(alvos_base.get(k, 0), disp[k]) for k in disp}
+    faltam = meta_total - sum(cotas.values())
+
+    # Redistribui slots ociosos em round-robin respeitando a ordem de prioridade das lojas
+    ordem = list(disp.keys())
+    while faltam > 0:
+        progresso = False
+        for k in ordem:
+            if faltam <= 0:
+                break
+            if disp[k] > cotas[k]:
+                cotas[k] += 1
+                faltam -= 1
+                progresso = True
+        if not progresso:
+            break
+
+    return cotas
+
+
+def _normalizar_nome_loja_item(item):
+    loja = str((item or {}).get("loja", "") or "").strip()
+    loja_l = loja.lower()
+    if "mercado" in loja_l:
+        return "Mercado Livre"
+    if "magalu" in loja_l:
+        return "Magalu"
+    if "amazon" in loja_l:
+        return "Amazon Brasil"
+    sku = str((item or {}).get("sku") or (item or {}).get("sku_selecionado") or "")
+    inferida = storage_db.inferir_loja_por_sku(sku)
+    if inferida != "Desconhecida":
+        return inferida
+    url = str((item or {}).get("url_afiliado", "") or "").lower()
+    if "amazon.com" in url:
+        return "Amazon Brasil"
+    if "mercadolivre" in url:
+        return "Mercado Livre"
+    return loja or "Magalu"
+
+
+def montar_prompt_usuario_gemini(
+    dados_json, qtd_ml=15, qtd_magalu=5, reforco_direto=False, cotas_alvo=None
+):
     """Monta instrução do usuário adaptando dinamicamente a cota proporcional ao catálogo real."""
     itens = []
     try:
@@ -1230,38 +1299,56 @@ def montar_prompt_usuario_gemini(dados_json, qtd_ml=15, qtd_magalu=5, reforco_di
     except Exception:
         itens = []
 
-    n_ml = sum(1 for x in itens if "mercado" in str((x or {}).get("loja", "")).lower())
-    n_mg = sum(1 for x in itens if "magalu" in str((x or {}).get("loja", "")).lower())
-
-    if itens:
-        q_ml, q_mg = calcular_cotas_lojas(
-            n_ml, n_mg, total=max(1, int(qtd_ml) + int(qtd_magalu)), alvo_ml=qtd_ml, alvo_mg=qtd_magalu
+    if cotas_alvo is not None:
+        cotas = {k: max(0, int(v or 0)) for k, v in cotas_alvo.items() if int(v or 0) > 0}
+        if itens:
+            disp = {}
+            for x in itens:
+                lj = _normalizar_nome_loja_item(x)
+                disp[lj] = disp.get(lj, 0) + 1
+            for k in cotas:
+                disp.setdefault(k, 0)
+            cotas = calcular_cotas_multiloja(disp, alvos=cotas, total=max(1, sum(cotas.values())))
+        partes_cota = [f"{v} de {k}" for k, v in cotas.items() if v > 0]
+        total_alvo = sum(cotas.values())
+        regra_cota = (
+            f"EXATAMENTE {total_alvo} Oportunidades de Ouro ({', '.join(partes_cota)})"
+            if partes_cota
+            else f"EXATAMENTE {max(1, int(qtd_ml) + int(qtd_magalu))} Oportunidades de Ouro"
         )
     else:
-        q_ml, q_mg = int(qtd_ml), int(qtd_magalu)
+        n_ml = sum(1 for x in itens if "mercado" in str((x or {}).get("loja", "")).lower())
+        n_mg = sum(1 for x in itens if "magalu" in str((x or {}).get("loja", "")).lower())
 
-    total_alvo = q_ml + q_mg
+        if itens:
+            q_ml, q_mg = calcular_cotas_lojas(
+                n_ml, n_mg, total=max(1, int(qtd_ml) + int(qtd_magalu)), alvo_ml=qtd_ml, alvo_mg=qtd_magalu
+            )
+        else:
+            q_ml, q_mg = int(qtd_ml), int(qtd_magalu)
 
-    if itens and q_ml == 0 and q_mg > 0:
-        regra_cota = (
-            f"EXATAMENTE {total_alvo} Oportunidades de Ouro da Magalu "
-            f"(nesta rodada o Mercado Livre não retornou itens; ignore a cota do ML e preencha todas as {total_alvo} ofertas com itens variados da Magalu)"
-        )
-    elif itens and q_mg == 0 and q_ml > 0:
-        regra_cota = (
-            f"EXATAMENTE {total_alvo} Oportunidades de Ouro do Mercado Livre "
-            f"(nesta rodada a Magalu não retornou itens; preencha todas as {total_alvo} ofertas com o Mercado Livre)"
-        )
-    elif q_ml < int(qtd_ml) or q_mg < int(qtd_magalu):
-        regra_cota = (
-            f"EXATAMENTE {total_alvo} Oportunidades de Ouro com cota proporcional ao estoque inédito disponível: "
-            f"{q_ml} do Mercado Livre e {q_mg} da Magalu (há apenas {n_ml} itens ML e {n_mg} itens Magalu na lista)"
-        )
-    else:
-        regra_cota = (
-            f"EXATAMENTE {total_alvo} Oportunidades de Ouro "
-            f"({q_ml} do Mercado Livre e {q_mg} da Magalu)"
-        )
+        total_alvo = q_ml + q_mg
+
+        if itens and q_ml == 0 and q_mg > 0:
+            regra_cota = (
+                f"EXATAMENTE {total_alvo} Oportunidades de Ouro da Magalu "
+                f"(nesta rodada o Mercado Livre não retornou itens; ignore a cota do ML e preencha todas as {total_alvo} ofertas com itens variados da Magalu)"
+            )
+        elif itens and q_mg == 0 and q_ml > 0:
+            regra_cota = (
+                f"EXATAMENTE {total_alvo} Oportunidades de Ouro do Mercado Livre "
+                f"(nesta rodada a Magalu não retornou itens; preencha todas as {total_alvo} ofertas com o Mercado Livre)"
+            )
+        elif q_ml < int(qtd_ml) or q_mg < int(qtd_magalu):
+            regra_cota = (
+                f"EXATAMENTE {total_alvo} Oportunidades de Ouro com cota proporcional ao estoque inédito disponível: "
+                f"{q_ml} do Mercado Livre e {q_mg} da Magalu (há apenas {n_ml} itens ML e {n_mg} itens Magalu na lista)"
+            )
+        else:
+            regra_cota = (
+                f"EXATAMENTE {total_alvo} Oportunidades de Ouro "
+                f"({q_ml} do Mercado Livre e {q_mg} da Magalu)"
+            )
 
     prefixo_retry = (
         "ATENÇÃO (RETRY): sua resposta anterior veio vazia/truncada. "
@@ -1279,20 +1366,32 @@ def montar_prompt_usuario_gemini(dados_json, qtd_ml=15, qtd_magalu=5, reforco_di
 
 
 def _compactar_catalogo_para_retry(dados_json, limite=50):
-    """Reduz a lista de candidatos mantendo itens do ML e da Magalu para evitar MAX_TOKENS no retry."""
+    """Reduz a lista de candidatos mantendo equilíbrio entre todas as lojas presentes para evitar MAX_TOKENS no retry."""
     try:
         itens = json.loads(dados_json) if isinstance(dados_json, str) else list(dados_json)
         if not isinstance(itens, list) or len(itens) <= limite:
             return dados_json
-        ml = [x for x in itens if "mercado" in str((x or {}).get("loja", "")).lower()]
-        mg = [x for x in itens if "magalu" in str((x or {}).get("loja", "")).lower()]
-        compacto = ml[:25] + mg[: max(1, limite - len(ml[:25]))]
-        return json.dumps(compacto, ensure_ascii=False, indent=2)
+        por_loja = {}
+        for x in itens:
+            lj = _normalizar_nome_loja_item(x)
+            por_loja.setdefault(lj, []).append(x)
+        compacto = []
+        fatia = max(1, limite // max(1, len(por_loja)))
+        for lista in por_loja.values():
+            compacto.extend(lista[:fatia])
+        if len(compacto) < limite:
+            usados = {id(x) for x in compacto}
+            for x in itens:
+                if id(x) not in usados:
+                    compacto.append(x)
+                    if len(compacto) >= limite:
+                        break
+        return json.dumps(compacto[:limite], ensure_ascii=False, indent=2)
     except Exception:
         return dados_json
 
 
-def gemini_fx(dados_json, qtd_ml=15, qtd_magalu=5):
+def gemini_fx(dados_json, qtd_ml=15, qtd_magalu=5, cotas_alvo=None):
     if not configurar_gemini(obrigatorio=False):
         return json.dumps(
             {"erro": "A análise da IA falhou", "motivo": "Gemini SDK ou GEMINI_API_KEY indisponível"},
@@ -1322,6 +1421,7 @@ def gemini_fx(dados_json, qtd_ml=15, qtd_magalu=5):
                 qtd_ml=qtd_ml,
                 qtd_magalu=qtd_magalu,
                 reforco_direto=(tentativa > 1),
+                cotas_alvo=cotas_alvo,
             )
             result = model.generate_content(prompt_usuario, safety_settings=safety)
             texto, finish_reason = _extrair_texto_resposta_gemini(result)
@@ -1468,7 +1568,7 @@ def _selecionar_sem_repetir_modelos(lista_itens, limite, campo_nome="nome_produt
     return escolhidos
 
 
-def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5):
+def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo=None):
     """
     Gera seleção determinística (respeitando cotas e diversidade de modelos) a partir das candidatas
     caso o Gemini falhe, retorne JSON truncado ou lista vazia — evita perda silenciosa dos canais.
@@ -1492,37 +1592,50 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5):
         )
 
     ordenados = sorted(itens, key=_chave_rank, reverse=True)
-    ml_itens = [x for x in ordenados if "mercado" in str(x.get("loja", "")).lower()]
-    mg_itens = [x for x in ordenados if "magalu" in str(x.get("loja", "")).lower()]
 
-    sel_ml = _selecionar_sem_repetir_modelos(ml_itens, int(qtd_ml))
-    sel_mg = _selecionar_sem_repetir_modelos(mg_itens, int(qtd_magalu))
+    if cotas_alvo is not None:
+        cotas_map = {str(k): max(0, int(v or 0)) for k, v in cotas_alvo.items() if int(v or 0) > 0}
+    else:
+        cotas_map = {"Mercado Livre": max(0, int(qtd_ml)), "Magalu": max(0, int(qtd_magalu))}
+    total_alvo = sum(cotas_map.values())
+    if total_alvo <= 0:
+        return []
 
-    total_alvo = int(qtd_ml) + int(qtd_magalu)
-    if len(sel_ml) + len(sel_mg) < total_alvo:
-        usados = {str(x.get("sku", "")) for x in sel_ml + sel_mg}
-        modelos_usados = {_chave_modelo_produto(x.get("nome_produto", "")) for x in sel_ml + sel_mg}
+    selecionados_por_loja = {}
+    for loja_nome, limite_loja in cotas_map.items():
+        if limite_loja <= 0:
+            continue
+        itens_loja = [x for x in ordenados if _normalizar_nome_loja_item(x) == loja_nome]
+        selecionados_por_loja[loja_nome] = _selecionar_sem_repetir_modelos(itens_loja, limite_loja)
+
+    total_sel = sum(len(v) for v in selecionados_por_loja.values())
+    if total_sel < total_alvo:
+        todos_sel = [x for lista in selecionados_por_loja.values() for x in lista]
+        usados = {str(x.get("sku", "")) for x in todos_sel}
+        modelos_usados = {_chave_modelo_produto(x.get("nome_produto", "")) for x in todos_sel}
         sobras = [x for x in ordenados if str(x.get("sku", "")) not in usados]
         sobras_unicas = [x for x in sobras if _chave_modelo_produto(x.get("nome_produto", "")) not in modelos_usados]
         sobras_rep = [x for x in sobras if _chave_modelo_produto(x.get("nome_produto", "")) in modelos_usados]
-        faltam = total_alvo - (len(sel_ml) + len(sel_mg))
+        faltam = total_alvo - total_sel
         for item in (sobras_unicas + sobras_rep)[:faltam]:
-            if "magalu" in str(item.get("loja", "")).lower():
-                sel_mg.append(item)
-            else:
-                sel_ml.append(item)
+            lj = _normalizar_nome_loja_item(item)
+            selecionados_por_loja.setdefault(lj, []).append(item)
 
-    # Intercala ML e Magalu (3 ML + 1 Magalu quando possível)
+    # Intercala round-robin entre todas as lojas presentes
     intercalados = []
-    i_ml, i_mg = 0, 0
-    while i_ml < len(sel_ml) or i_mg < len(sel_mg):
-        for _ in range(3):
-            if i_ml < len(sel_ml):
-                intercalados.append(sel_ml[i_ml])
-                i_ml += 1
-        if i_mg < len(sel_mg):
-            intercalados.append(sel_mg[i_mg])
-            i_mg += 1
+    indices = {lj: 0 for lj in selecionados_por_loja}
+    while len(intercalados) < total_alvo:
+        adicionou = False
+        for lj, lista in selecionados_por_loja.items():
+            idx_l = indices[lj]
+            if idx_l < len(lista):
+                intercalados.append(lista[idx_l])
+                indices[lj] = idx_l + 1
+                adicionou = True
+                if len(intercalados) >= total_alvo:
+                    break
+        if not adicionou:
+            break
 
     resultado = []
     for row in intercalados[:total_alvo]:
@@ -1575,7 +1688,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5):
     return resultado
 
 
-def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_magalu=5):
+def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_magalu=5, cotas_alvo=None):
     """
     Faz parsing tolerante da resposta do Gemini com log explícito de falhas (incluindo snippet bruto)
     e ativa fallback determinístico sobre candidatas ranqueadas se o retorno vier inválido ou vazio.
@@ -1624,7 +1737,7 @@ def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_m
             )
 
     if oportunidades:
-        total_alvo = int(qtd_ml) + int(qtd_magalu)
+        total_alvo = sum(cotas_alvo.values()) if cotas_alvo is not None else (int(qtd_ml) + int(qtd_magalu))
         if candidatas_fallback is not None and 0 < len(oportunidades) < total_alvo:
             lista_cand = _converter_candidatas_para_lista(candidatas_fallback)
             skus_usados = {
@@ -1642,17 +1755,28 @@ def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_m
                 if str(row.get("sku", "") or "").strip() not in skus_usados
                 and str(row.get("nome_produto", "") or "").strip().lower()[:40] not in nomes_usados
             ]
-            atuais_ml = sum(1 for op in oportunidades if "mercado" in str(op.get("loja", "")).lower())
-            atuais_mg = sum(1 for op in oportunidades if "magalu" in str(op.get("loja", "")).lower())
-            faltam_ml = max(0, int(qtd_ml) - atuais_ml)
-            faltam_mg = max(0, int(qtd_magalu) - atuais_mg)
             faltam_total = total_alvo - len(oportunidades)
-            while faltam_ml + faltam_mg < faltam_total:
-                faltam_ml += 1
+            if cotas_alvo is not None:
+                cotas_rest = {}
+                for lj, alvo_lj in cotas_alvo.items():
+                    atual_lj = sum(1 for op in oportunidades if _normalizar_nome_loja_item(op) == lj)
+                    cotas_rest[lj] = max(0, int(alvo_lj) - atual_lj)
+                if sum(cotas_rest.values()) < faltam_total:
+                    cotas_rest["Mercado Livre"] = cotas_rest.get("Mercado Livre", 0) + (
+                        faltam_total - sum(cotas_rest.values())
+                    )
+                extras = gerar_oportunidades_fallback(restantes, cotas_alvo=cotas_rest)[:faltam_total]
+            else:
+                atuais_ml = sum(1 for op in oportunidades if "mercado" in str(op.get("loja", "")).lower())
+                atuais_mg = sum(1 for op in oportunidades if "magalu" in str(op.get("loja", "")).lower())
+                faltam_ml = max(0, int(qtd_ml) - atuais_ml)
+                faltam_mg = max(0, int(qtd_magalu) - atuais_mg)
+                while faltam_ml + faltam_mg < faltam_total:
+                    faltam_ml += 1
 
-            extras = gerar_oportunidades_fallback(
-                restantes, qtd_ml=faltam_ml, qtd_magalu=faltam_mg
-            )[:faltam_total]
+                extras = gerar_oportunidades_fallback(
+                    restantes, qtd_ml=faltam_ml, qtd_magalu=faltam_mg
+                )[:faltam_total]
             if extras:
                 logging.warning(
                     f"⚠️ Gemini retornou apenas {len(oportunidades)}/{total_alvo} ofertas; "
@@ -1676,7 +1800,7 @@ def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_m
     )
 
     fallback_ops = gerar_oportunidades_fallback(
-        candidatas_fallback, qtd_ml=qtd_ml, qtd_magalu=qtd_magalu
+        candidatas_fallback, qtd_ml=qtd_ml, qtd_magalu=qtd_magalu, cotas_alvo=cotas_alvo
     )
     if fallback_ops:
         logging.warning(
@@ -1835,6 +1959,31 @@ def baixar_imagem_jpeg(imagem_url):
     return None
 
 
+def _resolver_identidade_loja(oportunidade):
+    """Resolve nome padronizado da loja, badges e textos de CTA para Telegram e Facebook."""
+    loja = _normalizar_nome_loja_item(oportunidade)
+    if loja == "Mercado Livre":
+        return {
+            "loja": "Mercado Livre",
+            "badge_tg": "🟡 <b>[MERCADO LIVRE - FULL]</b>",
+            "btn_tg": "🛒 VER NO MERCADO LIVRE",
+            "badge_fb": "🟡 [MERCADO LIVRE]",
+        }
+    if loja == "Amazon Brasil":
+        return {
+            "loja": "Amazon Brasil",
+            "badge_tg": "🟠 <b>[AMAZON BR]</b>",
+            "btn_tg": "🛒 VER NA AMAZON BRASIL",
+            "badge_fb": "🟠 [AMAZON BR]",
+        }
+    return {
+        "loja": "Magalu",
+        "badge_tg": "🔵 <b>[MAGALU]</b>",
+        "btn_tg": "🛒 GARANTIR OFERTA NO MAGALU",
+        "badge_fb": "🔵 [MAGALU]",
+    }
+
+
 def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=None, preco_antigo=None):
     """
     Publica uma oferta individual no canal do Telegram com foto,
@@ -1847,10 +1996,9 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
     url_afiliado = oportunidade.get("url_afiliado", "")
-    loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_afiliado.lower() else "Magalu")
-
-    badge = "🟡 <b>[MERCADO LIVRE - FULL]</b>" if "mercado" in loja.lower() else "🔵 <b>[MAGALU]</b>"
-    btn_text = "🛒 VER NO MERCADO LIVRE" if "mercado" in loja.lower() else "🛒 GARANTIR OFERTA NO MAGALU"
+    ident_loja = _resolver_identidade_loja(oportunidade)
+    badge = ident_loja["badge_tg"]
+    btn_text = ident_loja["btn_tg"]
 
     # Monta a legenda formatada com HTML suportado pelo Telegram
     selo_radar = ""
@@ -2216,8 +2364,7 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_afiliado.lower() else "Magalu")
-    badge = "🟡 [MERCADO LIVRE]" if "mercado" in loja.lower() else "🔵 [MAGALU]"
+    badge = _resolver_identidade_loja(oportunidade)["badge_fb"]
 
     linhas = [f"{badge}"]
     if oportunidade.get("menor_preco_historico"):
@@ -2468,8 +2615,7 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_afiliado.lower() else "Magalu")
-    badge = "🟡 [MERCADO LIVRE]" if "mercado" in loja.lower() else "🔵 [MAGALU]"
+    badge = _resolver_identidade_loja(oportunidade)["badge_fb"]
 
     linhas = [f"{badge}"]
     if oportunidade.get("menor_preco_historico"):
@@ -3366,6 +3512,26 @@ if __name__ == "__main__":
         if itens_ml:
             all_dfs.append(pd.DataFrame(itens_ml))
 
+        # --- 3. RASPAGEM DA AMAZON BRASIL (Isolada por AMAZON_ENABLED + Circuit Breaker anti-CAPTCHA) ---
+        if _env_bool_flag("AMAZON_ENABLED", False):
+            try:
+                import amazon_scraper
+                logging.info("--- Vasculhando vitrines públicas da Amazon Brasil ---")
+                itens_amz, stats_amz = amazon_scraper.coletar_catalogo_amazon(
+                    diagnosticar_fn=_diagnosticar_bloqueio_http,
+                )
+                logging.info(
+                    f"🟠 Resumo Amazon Brasil: {len(itens_amz)} itens únicos "
+                    f"(rotas={stats_amz['rotas_tentadas']}, bloqueios={stats_amz['bloqueios_waf']}, "
+                    f"circuit_breaker={stats_amz['circuit_breaker_ativado']})."
+                )
+                if itens_amz:
+                    all_dfs.append(pd.DataFrame(itens_amz))
+            except Exception as amz_err:
+                logging.warning(f"⚠️ Falha isolada na coleta Amazon Brasil (demais lojas seguem): {amz_err}")
+        else:
+            logging.info("🟠 Amazon Brasil desativada (AMAZON_ENABLED=false). Pulando coleta.")
+
         if not all_dfs:
             logging.error("Nenhum produto extraído de nenhuma das plataformas (possível bloqueio temporário de IP/WAF).")
             _executar_editorial_isolado(
@@ -3402,28 +3568,47 @@ if __name__ == "__main__":
         # Prepara o catálogo balanceado e calcula cota proporcional real ao estoque inédito
         df_ml_all = df_produtos[df_produtos["loja"] == "Mercado Livre"].sort_values(by="score_qualidade", ascending=False)
         df_mg_all = df_produtos[df_produtos["loja"] == "Magalu"].sort_values(by="score_qualidade", ascending=False)
+        df_amz_all = df_produtos[df_produtos["loja"] == "Amazon Brasil"].sort_values(by="score_qualidade", ascending=False)
 
-        qtd_ml_alvo, qtd_magalu_alvo = calcular_cotas_lojas(
-            len(df_ml_all), len(df_mg_all), total=20, alvo_ml=15, alvo_mg=5
+        cotas_alvo = calcular_cotas_multiloja(
+            {
+                "Mercado Livre": len(df_ml_all),
+                "Magalu": len(df_mg_all),
+                "Amazon Brasil": len(df_amz_all),
+            },
+            total=20,
         )
-        limite_ml = 80 if qtd_magalu_alvo > 0 else 120
-        df_ml = df_ml_all.head(limite_ml)
-        limite_mg = max(40, 120 - len(df_ml))
-        df_magalu = df_mg_all.head(limite_mg)
+        qtd_ml_alvo = cotas_alvo.get("Mercado Livre", 0)
+        qtd_magalu_alvo = cotas_alvo.get("Magalu", 0)
+        qtd_amz_alvo = cotas_alvo.get("Amazon Brasil", 0)
 
-        if not df_ml.empty and not df_magalu.empty:
-            df_ordenado_para_ia = pd.concat([df_ml, df_magalu], ignore_index=True)
+        fatias_ia = []
+        if not df_ml_all.empty:
+            fatias_ia.append(df_ml_all.head(60 if qtd_amz_alvo > 0 else (80 if qtd_magalu_alvo > 0 else 120)))
+        if not df_mg_all.empty:
+            fatias_ia.append(df_mg_all.head(35 if qtd_amz_alvo > 0 else 40))
+        if not df_amz_all.empty:
+            fatias_ia.append(df_amz_all.head(35))
+
+        if fatias_ia:
+            df_ordenado_para_ia = pd.concat(fatias_ia, ignore_index=True).head(120)
         else:
             df_ordenado_para_ia = df_produtos.sort_values(by="score_qualidade", ascending=False).head(120)
 
         logging.info(
             f"Enviando {len(df_ordenado_para_ia)} candidatos inéditos para a IA escolher "
-            f"as {qtd_ml_alvo + qtd_magalu_alvo} melhores ({qtd_ml_alvo} ML + {qtd_magalu_alvo} Magalu)..."
+            f"as {sum(cotas_alvo.values())} melhores "
+            f"({qtd_ml_alvo} ML + {qtd_magalu_alvo} Magalu + {qtd_amz_alvo} Amazon BR)..."
         )
         json_input_data = gerar_json_para_ia(df_ordenado_para_ia.drop(columns=["score_qualidade"]))
 
         logging.info("\n=== CHAMANDO ALPHA-PROFIT (GEMINI) ===")
-        json_final_output = gemini_fx(json_input_data, qtd_ml=qtd_ml_alvo, qtd_magalu=qtd_magalu_alvo)
+        json_final_output = gemini_fx(
+            json_input_data,
+            qtd_ml=qtd_ml_alvo,
+            qtd_magalu=qtd_magalu_alvo,
+            cotas_alvo=cotas_alvo if qtd_amz_alvo > 0 else None,
+        )
 
         # Parsing blindado da resposta do Gemini com fallback determinístico caso falhe
         oportunidades_dict = parsear_resposta_gemini(
@@ -3431,6 +3616,7 @@ if __name__ == "__main__":
             candidatas_fallback=df_ordenado_para_ia,
             qtd_ml=qtd_ml_alvo,
             qtd_magalu=qtd_magalu_alvo,
+            cotas_alvo=cotas_alvo if qtd_amz_alvo > 0 else None,
         )
         oportunidades_dict = enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos)
 
@@ -3526,9 +3712,11 @@ if __name__ == "__main__":
             )
             qtd_ml = int((df_produtos["loja"] == "Mercado Livre").sum()) if "loja" in df_produtos.columns else 0
             qtd_magalu = int((df_produtos["loja"] == "Magalu").sum()) if "loja" in df_produtos.columns else 0
+            qtd_amazon = int((df_produtos["loja"] == "Amazon Brasil").sum()) if "loja" in df_produtos.columns else 0
             hist_metricas = registrar_metricas_execucao(
                 raspados_ml=qtd_ml,
                 raspados_magalu=qtd_magalu,
+                raspados_amazon=qtd_amazon,
                 postados_telegram=len(skus_postados),
                 postados_threads=posts_threads,
                 postados_facebook=posts_facebook,

@@ -136,6 +136,7 @@ def carregar_historico_metricas(caminho=METRICAS_ARQUIVO):
 def registrar_metricas_execucao(
     raspados_ml=0,
     raspados_magalu=0,
+    raspados_amazon=0,
     postados_telegram=0,
     postados_threads=0,
     postados_facebook=0,
@@ -171,6 +172,7 @@ def registrar_metricas_execucao(
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "raspados_ml": int(raspados_ml or 0),
         "raspados_magalu": int(raspados_magalu or 0),
+        "raspados_amazon": int(raspados_amazon or 0),
         "postados_telegram": int(postados_telegram or 0),
         "postados_threads": int(postados_threads or 0),
         "postados_facebook": int(postados_facebook or 0),
@@ -284,6 +286,7 @@ def gerar_dashboard_html(historico=None, arquivo_saida=DASHBOARD_ARQUIVO):
     .badge-err {{ background: rgba(239,68,68,0.18); color: var(--red); }}
     .badge-ml {{ background: rgba(245,158,11,0.18); color: #fbbf24; }}
     .badge-magalu {{ background: rgba(59,130,246,0.18); color: #60a5fa; }}
+    .badge-amazon {{ background: rgba(255,153,0,0.18); color: #ff9900; }}
     .form-grid {{
       display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 10px; align-items: end; margin-bottom: 14px;
@@ -367,7 +370,7 @@ def gerar_dashboard_html(historico=None, arquivo_saida=DASHBOARD_ARQUIVO):
             <thead>
               <tr>
                 <th>Data / Hora</th>
-                <th class="num">Raspados (ML / Magalu)</th>
+                <th class="num">Raspados (ML / Magalu / AMZ)</th>
                 <th class="num">Telegram</th>
                 <th class="num">Threads</th>
                 <th class="num">Facebook</th>
@@ -397,6 +400,7 @@ def gerar_dashboard_html(historico=None, arquivo_saida=DASHBOARD_ARQUIVO):
             <select id="s-platform">
               <option value="Mercado Livre">Mercado Livre</option>
               <option value="Magalu">Magalu</option>
+              <option value="Amazon Brasil">Amazon Brasil</option>
             </select>
           </label>
           <label>Cliques
@@ -558,7 +562,7 @@ def gerar_dashboard_html(historico=None, arquivo_saida=DASHBOARD_ARQUIVO):
           return `
             <tr>
               <td>${{r.timestamp}}</td>
-              <td class="num">${{r.raspados_ml}} / ${{r.raspados_magalu}}</td>
+              <td class="num">${{r.raspados_ml}} / ${{r.raspados_magalu}} / ${{r.raspados_amazon || 0}}</td>
               <td class="num">${{r.postados_telegram}}</td>
               <td class="num">${{r.postados_threads}}</td>
               <td class="num">${{r.postados_facebook ?? 0}}</td>
@@ -710,7 +714,7 @@ def gerar_dashboard_html(historico=None, arquivo_saida=DASHBOARD_ARQUIVO):
       }} else {{
         tbody.innerHTML = list.map(x => {{
           const conv = x.clicks > 0 ? ((x.sales / x.clicks) * 100).toFixed(1).replace(".", ",") + "%" : "—";
-          const bClass = x.platform === "Mercado Livre" ? "badge-ml" : "badge-magalu";
+          const bClass = x.platform === "Mercado Livre" ? "badge-ml" : (x.platform === "Amazon Brasil" ? "badge-amazon" : "badge-magalu");
           return `
             <tr>
               <td>${{x.date}}</td>

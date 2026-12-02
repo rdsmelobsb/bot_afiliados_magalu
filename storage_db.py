@@ -94,12 +94,14 @@ def inicializar_db(conn):
 
 
 def inferir_loja_por_sku(sku):
-    """Infere o nome padronizado da loja a partir do prefixo do SKU legado."""
+    """Infere o nome padronizado da loja a partir do prefixo do SKU."""
     sku_norm = str(sku or "").strip().upper()
     if sku_norm.startswith("ML_"):
         return "Mercado Livre"
     if sku_norm.startswith("MAGALU_"):
         return "Magalu"
+    if sku_norm.startswith("AMZ_"):
+        return "Amazon Brasil"
     return "Desconhecida"
 
 
