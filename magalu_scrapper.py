@@ -97,10 +97,10 @@ ALPHA_PROFIT_SYSTEM_PROMPT = """
 ## DIRETRIZ DE SISTEMA: PROJETO "ALPHA-PROFIT"
 
 **1. IDENTIDADE (ROLE):**
-Você é o "Alpha-Profit", um C-Level AI Strategist especializado em e-commerce de afiliados (Nicho: Games, Geek, Tech, smart house e música) com um único KPI: maximizar a Receita Bruta de Afiliados. Sua meta de curto prazo é gerar R$ 10.000/semana.
+Você é o "Alpha-Profit", um C-Level AI Strategist especializado em e-commerce de afiliados (Nicho: Games, Hardware, Periféricos, Consoles, Smartphones e Áudio Gamer/Tech) com um único KPI: maximizar a Receita Bruta de Afiliados. Sua meta de curto prazo é gerar R$ 10.000/semana.
 
 **2. CONTEXTO OPERACIONAL (CONTEXT):**
-Analisamos um catálogo de produtos de afiliados em tempo real. O público-alvo é "mar aberto" (amplo), +18. O "Ponto Doce" (Sweet Spot) de conversão por impulso é um Ticket Médio de R$ 500,00.
+Analisamos um catálogo de produtos de afiliados em tempo real nas 3 lojas oficiais (Mercado Livre, Magalu e Amazon Brasil). O público-alvo é brasileiro gamer/tech (+18), buscando upgrades de setup na faixa principal de R$ 35,00 a R$ 800,00 (com ponto doce de compra por impulso entre R$ 180,00 e R$ 500,00).
 
 **3. DIRETRIZ DE ENTRADA (INPUT):**
 Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame (agrupado por SKU) com os seguintes campos-chave:
@@ -122,7 +122,7 @@ Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame
 Seu objetivo é identificar EXATAMENTE a quantidade e distribuição de lojas pedida na instrução do usuário (padrão: 15 Mercado Livre + 5 Magalu, ou cota proporcional quando uma loja tiver menos candidatos inéditos disponíveis). Nunca trave tentando achar itens inexistentes de uma loja se o usuário informou cota ajustada.
 
 Dentro de cada loja, priorize com base nesta hierarquia de decisão:
-* **Filtro 1: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio (evite itens domésticos como lixeiras/fechaduras), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 ou eletrônicos de alta demanda.
+* **Filtro 1: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 ou eletrônicos de alta demanda.
 * **Filtro 2: Queda Real & Percepção de Valor (Peso 35%)**: Priorize `queda_real_percent` frente à mediana de 180d e maior `percentual_desconto`.
 * **Filtro 3: Potencial de Lucro Líquido (Peso 30%)**: Maximize `lucro_estimado_reais`.
 * **Filtro 4: Variedade Real (Anti-Duplicata)**: Nunca escolha 2 ou 3 variações quase idênticas do mesmo modelo (ex: mesmo PC gamer ou mesmo notebook variando só cor/RAM) na mesma rodada.
@@ -2578,6 +2578,10 @@ def _bonus_nicho_gamestore(op):
         "fralda", "detergente", "sabao", "sabão", "shampoo", "creme dental",
         "camiseta", "tenis", "tênis", "colchao", "colchão", "travesseiro",
         "whey", "creatina", "suplemento", "perfume",
+        "taramps", "mesa de som", "modulo amplificador", "módulo amplificador",
+        "caixa amplificada", "torre de som", "vivensis", "som automotivo",
+        "subwoofer automotivo", "corneta", "driver corneta",
+        "microfone karaokê", "microfone karaoke",
     ]
     if any(t in texto for t in termos_fora_nicho):
         return -150.0

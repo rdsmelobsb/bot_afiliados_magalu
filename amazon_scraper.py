@@ -82,6 +82,10 @@ _INDICADORES_CAPTCHA_AMAZON = (
     "api-services-support@amazon.com",
     "robot check",
     "sorry! something went wrong",
+    "digite os caracteres",
+    "clique no botão abaixo para continuar",
+    "clique no botao abaixo para continuar",
+    "continuar comprando",
 )
 
 _USER_AGENTS_AMAZON = (
@@ -96,6 +100,8 @@ _USER_AGENTS_AMAZON = (
 _RE_ASIN_PATH = re.compile(r"/(?:dp|gp/product|gp/aw/d)/([A-Z0-9]{10})(?:[/?#]|$)", re.IGNORECASE)
 _RE_ASIN_PURO = re.compile(r"^[A-Z0-9]{10}$", re.IGNORECASE)
 _RE_PRECO_BR = re.compile(r"R\$\s*([\d\.]+,\d{2})")
+_RE_PRECO_SPANS_BR = re.compile(r"R\$\s*([\d\.]+)\s*,\s*(\d{2})")
+_RE_PARCELAMENTO_BR = re.compile(r"\b\d+\s*x\s*(?:de\s*)?R\$", re.IGNORECASE)
 _RE_IMG_RES = re.compile(r"\._AC_[A-Z]{2}\d+(?:,\d+)?_\.")
 
 
@@ -210,6 +216,28 @@ def limpar_preco_amazon(texto):
         return None
 
 
+def _extrair_precos_textos_card(texts):
+    """Extrai preços à vista de nós de texto (incluindo spans fragmentados) ignorando parcelas ('10x de R$')."""
+    precos = []
+    textos_validos = [str(t or "") for t in (texts or []) if not _RE_PARCELAMENTO_BR.search(str(t or ""))]
+    for txt in textos_validos:
+        p = limpar_preco_amazon(txt)
+        if p is not None:
+            precos.append(p)
+    if precos:
+        return precos
+
+    junto = " ".join(textos_validos)
+    for inteiro, dec in _RE_PRECO_SPANS_BR.findall(junto):
+        try:
+            val = float(f"{inteiro.replace('.', '')}.{dec}")
+            if val > 0:
+                precos.append(round(val, 2))
+        except ValueError:
+            continue
+    return precos
+
+
 def _item_amazon_aderente(nome_produto, preco_atual):
     if not nome_produto or preco_atual is None or preco_atual < 25.0:
         return False
@@ -297,13 +325,10 @@ def parsear_html_amazon_catalogo(html_content, categoria_padrao="Games", tag=Non
         if not asin or asin in asins_vistos:
             continue
 
-        precos = []
+        precos = _extrair_precos_textos_card(card.get("texts", []))
         titulo_candidato = ""
         for txt in card.get("texts", []):
-            p = limpar_preco_amazon(txt)
-            if p is not None:
-                precos.append(p)
-            elif len(txt) >= 12 and not txt.startswith("#") and "estrelas" not in txt.lower():
+            if limpar_preco_amazon(txt) is None and len(txt) >= 12 and not txt.startswith("#") and "estrelas" not in txt.lower():
                 if len(txt) > len(titulo_candidato):
                     titulo_candidato = txt
 
@@ -347,6 +372,21 @@ def parsear_html_amazon_catalogo(html_content, categoria_padrao="Games", tag=Non
     return itens
 
 
+def diagnosticar_html_amazon_vazio(url, status_code, html_content):
+    """Gera resumo diagnóstico quando uma resposta 200 OK sem CAPTCHA retorna 0 itens."""
+    html_s = str(html_content or "")
+    m_title = re.search(r"<title[^>]*>(.*?)</title>", html_s, re.IGNORECASE | re.DOTALL)
+    title = re.sub(r"\s+", " ", m_title.group(1)).strip()[:80] if m_title else ""
+    return {
+        "url": url,
+        "status_code": status_code,
+        "bytes": len(html_s.encode("utf-8", errors="ignore")),
+        "title": title,
+        "qtd_data_asin": len(re.findall(r"data-asin=", html_s, re.IGNORECASE)),
+        "qtd_rs": len(re.findall(r"R\$", html_s)),
+    }
+
+
 def _resposta_eh_bloqueio_amazon(status_code, html_content):
     if status_code in (403, 406, 429, 503):
         return True
@@ -370,6 +410,7 @@ def coletar_catalogo_amazon(
     stats = {
         "rotas_tentadas": 0,
         "bloqueios_waf": 0,
+        "rotas_sem_itens": 0,
         "circuit_breaker_ativado": False,
         "total_itens": 0,
         "modo": "creators_api_pronta" if creators_api_disponivel() else "vitrines_publicas",
@@ -432,6 +473,14 @@ def coletar_catalogo_amazon(
 
         bloqueios_consecutivos = 0
         extraidos = parsear_html_amazon_catalogo(html_content, categoria_padrao=categoria, tag=tag_limpa)
+        if not extraidos:
+            stats["rotas_sem_itens"] += 1
+            diag = diagnosticar_html_amazon_vazio(url, status_code, html_content)
+            logging.warning(
+                f"🔍 [Amazon Brasil] 0 itens extraídos sem CAPTCHA | status={diag['status_code']} "
+                f"| bytes={diag['bytes']} | data-asin={diag['qtd_data_asin']} | R$={diag['qtd_rs']} "
+                f"| title='{diag['title']}' | url={diag['url']}"
+            )
         for item in extraidos:
             itens_unicos.setdefault(item["sku"], item)
 

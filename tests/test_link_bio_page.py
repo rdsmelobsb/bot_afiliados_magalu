@@ -21,11 +21,14 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertIn("https://www.magazinevoce.com.br/magazinedealz/", self.html)
         self.assertIn("https://www.facebook.com/people/Gamestore/100094708423836/", self.html)
         self.assertIn("https://www.mercadolivre.com.br/social/rafaelmelo825", self.html)
+        self.assertIn("https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20", self.html)
+        self.assertIn('data-destino="amazon"', self.html)
         self.assertIn("matt_tool=61727000", self.html)
         self.assertIn("matt_word=rafaelmelo825", self.html)
         self.assertIn('rel="noopener noreferrer"', self.html)
         self.assertIn("G-BW7D7MRDVE", self.html)
         self.assertIn("click_destino", self.html)
+        self.assertIn("Mercado Livre, Magalu e Amazon Brasil", self.html)
 
     def test_acessibilidade_seguranca_e_sem_placeholders(self):
         self.assertIn(":focus-visible", self.html)

@@ -542,12 +542,12 @@ def gerar_card_vertical_9x16(
     draw.text((inner_px, panel_y + 88), txt_price, font=f_price, fill=cor_accent)
 
     # 6. Botão CTA branco de alto contraste (com ajuste de fonte para nunca estourar a borda)
-    cta_txt = "LINK NO 1º COMENTÁRIO" if modo == "reel" else "TELEGRAM: @PROMOSGEEKTECH"
+    cta_txt = "LINK NA BIO OU 1º COMENTÁRIO" if modo == "reel" else "TELEGRAM: @PROMOSGEEKTECH"
     cta_y = panel_y + panel_h + 30
     cta_h = 98
     draw.rounded_rectangle([pad_x, cta_y, WIDTH - pad_x, cta_y + cta_h], radius=20, fill=(255, 255, 255))
-    f_cta = _carregar_fonte(38, bold=True)
-    _centralizar_texto(draw, cta_y + 26, cta_txt, f_cta, (10, 11, 14))
+    f_cta = _carregar_fonte(33 if modo == "reel" else 38, bold=True)
+    _centralizar_texto(draw, cta_y + 28 if modo == "reel" else cta_y + 26, cta_txt, f_cta, (10, 11, 14))
 
     # Rodapé editorial
     f_foot = _carregar_fonte(24, bold=True)
@@ -570,6 +570,44 @@ def _formatar_preco_falado(valor):
     return f"{reais} reais e {centavos} centavos"
 
 
+def montar_roteiro_locucao_oferta(oportunidade, preco_antigo=None):
+    """Monta roteiro curto (~10-13s) para Reel com gancho de 2s, veracidade 180d e CTA universal (FB+IG+TG)."""
+    copy = oportunidade.get("copy_venda", {}) or {}
+    nome_raw = (oportunidade.get("nome_produto") or copy.get("titulo") or "esse produto").strip()
+    nome_limpo = re.sub(r"[^\w\sÀ-ÿ\-\+\.]", " ", nome_raw)
+    nome_limpo = re.sub(r"\s+", " ", nome_limpo).strip()
+    if len(nome_limpo) > 42:
+        cortado = nome_limpo[:42].rsplit(" ", 1)[0].strip()
+        nome_limpo = cortado or nome_limpo[:42].strip()
+
+    preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
+    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    media_hist = float(oportunidade.get("preco_medio_historico", 0.0) or 0.0)
+    ref_preco = (
+        float(preco_antigo)
+        if (preco_antigo and float(preco_antigo) > preco_atual)
+        else (media_hist if media_hist > preco_atual else 0.0)
+    )
+    economia_reais = int(round(ref_preco - preco_atual)) if ref_preco > preco_atual else 0
+
+    is_min_hist = bool(oportunidade.get("menor_preco_historico"))
+    if is_min_hist:
+        abertura = "Menor preço em 180 dias!"
+    elif economia_reais >= 20:
+        abertura = f"Economize {economia_reais} reais agora!"
+    elif desconto >= 15:
+        abertura = f"Queda de {int(round(desconto))} por cento!"
+    else:
+        abertura = "Achado verificado no radar!"
+
+    partes = [abertura, f"{nome_limpo} por {_formatar_preco_falado(preco_atual)}!"]
+    if is_min_hist and economia_reais >= 20:
+        partes.append(f"Economia de {economia_reais} reais!")
+
+    partes.append("Link na bio ou no primeiro comentário. Alertas no Telegram promosgeektech.")
+    return " ".join(partes)
+
+
 def gerar_locucao_ptbr(
     oportunidade,
     preco_antigo=None,
@@ -589,29 +627,7 @@ def gerar_locucao_ptbr(
     if not arquivo_saida:
         arquivo_saida = os.path.join(OUTPUT_DIR, "reel_voz.mp3")
 
-    copy = oportunidade.get("copy_venda", {})
-    nome_raw = (oportunidade.get("nome_produto") or copy.get("titulo") or "esse produto").strip()
-    # Limpa símbolos/emojis e limita a ~65 chars para uma fala ágil e envolvente
-    nome_limpo = re.sub(r"[^\w\sÀ-ÿ\-\+\.]", " ", nome_raw)
-    nome_limpo = re.sub(r"\s+", " ", nome_limpo).strip()
-    if len(nome_limpo) > 65:
-        nome_limpo = nome_limpo[:65].rsplit(" ", 1)[0]
-
-    preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-
-    abertura = "Menor preço registrado!" if oportunidade.get("menor_preco_historico") else "Alerta de oferta!"
-    partes = [f"{abertura} {nome_limpo}"]
-    if preco_antigo and float(preco_antigo) > preco_atual:
-        partes.append(f"caiu de {int(round(float(preco_antigo)))} reais por apenas {_formatar_preco_falado(preco_atual)}!")
-    else:
-        partes.append(f"por apenas {_formatar_preco_falado(preco_atual)}!")
-
-    if desconto >= 10:
-        partes.append(f"São {int(round(desconto))} por cento de desconto!")
-
-    partes.append("Link no primeiro comentário!")
-    texto_fala = " ".join(partes)
+    texto_fala = montar_roteiro_locucao_oferta(oportunidade, preco_antigo=preco_antigo)
 
     try:
         async def _run():
@@ -1099,7 +1115,7 @@ def gerar_video_reel_hyperframes(
       }}
       #cta-text {{
         font-family: "Barlow Condensed", sans-serif;
-        font-size: 44px; font-weight: 900; letter-spacing: 0.04em;
+        font-size: 36px; font-weight: 900; letter-spacing: 0.04em;
         text-transform: uppercase;
       }}
       #cta-icon {{
@@ -1158,7 +1174,7 @@ def gerar_video_reel_hyperframes(
 
         <div id="cta-wrap">
           <span id="cta-icon">{cta_icon_svg}</span>
-          <span id="cta-text">LINK NO 1º COMENTÁRIO</span>
+          <span id="cta-text">LINK NA BIO OU 1º COMENTÁRIO</span>
           <div id="cta-shine"></div>
           <div id="cta-progress-track"><div id="cta-progress-bar"></div></div>
         </div>

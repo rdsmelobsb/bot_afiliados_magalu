@@ -288,6 +288,38 @@ class TestAmazonScraper(unittest.TestCase):
         self.assertIn("X_ENABLED: 'false'", conteudo)
         self.assertIn("THREADS_ENABLED: 'false'", conteudo)
 
+    def test_hardening_precos_fragmentados_ignora_parcela_e_diagnostico_vazio(self):
+        html_spans = """
+        <html><body>
+          <div data-asin="B0SPANS123" class="zg-grid-general-faceout">
+            <a class="a-link-normal" href="/SSD-NVMe-1TB/dp/B0SPANS123">
+              <img alt="SSD NVMe 1TB Kingston NV3" src="https://m.media-amazon.com/images/I/51ssd._AC_UL320_.jpg" />
+            </a>
+            <span>R$</span><span>429</span><span>,</span><span>90</span>
+            <span>em até 10x de R$ 42,99 sem juros</span>
+          </div>
+        </body></html>
+        """
+        itens = amazon_scraper.parsear_html_amazon_catalogo(
+            html_spans, categoria_padrao="Informática", tag="rdsmelobsb-20"
+        )
+        self.assertEqual(len(itens), 1)
+        self.assertEqual(itens[0]["preco_atual"], 429.9)
+
+        self.assertTrue(
+            amazon_scraper._resposta_eh_bloqueio_amazon(200, "<html><body>Digite os caracteres abaixo</body></html>")
+        )
+
+        resp_vazio = MagicMock()
+        resp_vazio.status_code = 200
+        resp_vazio.text = "<html><title>Amazon.com.br: Games</title><body>Sem cards</body></html>"
+        _, stats = amazon_scraper.coletar_catalogo_amazon(
+            rotas=[("https://www.amazon.com.br/gp/bestsellers/videogames", "Games")],
+            http_get=MagicMock(return_value=resp_vazio),
+            pausa_segundos=0,
+        )
+        self.assertEqual(stats.get("rotas_sem_itens"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

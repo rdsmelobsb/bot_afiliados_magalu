@@ -48,15 +48,28 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
     else:
         badge = "🔵 [MAGALU]"
 
-    linhas = [badge]
-    if oportunidade.get("menor_preco_historico"):
-        media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
-        if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
-        else:
-            linhas.append("📉 MENOR PREÇO REGISTRADO!")
+    media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
+    ref_preco = (
+        float(preco_antigo)
+        if (preco_antigo and float(preco_antigo) > preco_atual)
+        else (media_ant if media_ant > preco_atual else 0.0)
+    )
+    economia = round(ref_preco - preco_atual, 2) if ref_preco > preco_atual else 0.0
 
-    linhas.extend([f"🔥 {titulo}", ""])
+    is_min_hist = bool(oportunidade.get("menor_preco_historico"))
+    if is_min_hist:
+        linha1 = f"📉 MENOR PREÇO 180D: {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"📉 MENOR PREÇO 180D: {titulo}"
+    elif economia >= 20:
+        linha1 = f"🔥 Economize R$ {economia:.0f}: {titulo}"
+    else:
+        linha1 = f"🔥 {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"🔥 {titulo}"
+
+    if is_min_hist and media_ant > preco_atual:
+        linha2 = f"{badge} • Mediana 180d: R$ {media_ant:.2f}"
+    else:
+        linha2 = badge
+
+    linhas = [linha1, linha2, ""]
     if corpo:
         linhas.extend([corpo, ""])
 
@@ -73,7 +86,7 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
         "🔗 Link direto no Link na Bio (@gamestore.afiliado)",
         "📢 Alertas em tempo real no Telegram: @promosgeektech",
         "",
-        "#Promocao #Oferta #Gamer #Tech #SetupGamer",
+        "#SetupGamer #PromocaoGamer #HardwareBR #OfertasTech #Gamestore",
     ])
     return "\n".join(linhas)
 

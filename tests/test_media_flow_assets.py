@@ -286,6 +286,61 @@ class TestMediaFlowAssets(unittest.TestCase):
         self.assertTrue((root_dir / "assets" / "outros" / ".gitkeep").exists())
         self.assertTrue((root_dir / "assets" / "PROMPTS_GOOGLE_FLOW.md").exists())
 
+    def test_reels_2_0_roteiro_conciso_veracidade_e_cta_universal(self):
+        op_min = {
+            "nome_produto": "Headset Gamer Sem Fio HyperX Cloud Alpha Wireless Edição Especial",
+            "preco_atual": 499.90,
+            "preco_medio_historico": 699.90,
+            "percentual_desconto": 29.0,
+            "menor_preco_historico": True,
+        }
+        roteiro_min = media_generator.montar_roteiro_locucao_oferta(op_min)
+        self.assertTrue(roteiro_min.startswith("Menor preço em 180 dias!"))
+        self.assertIn("Economia de 200 reais!", roteiro_min)
+        self.assertIn("Link na bio ou no primeiro comentário.", roteiro_min)
+        self.assertIn("@promosgeektech".replace("@", ""), roteiro_min.lower())
+        self.assertNotIn("Edição Especial", roteiro_min)  # limitado a 42 chars
+
+        op_sem_min = {
+            "nome_produto": "Mouse Gamer Logitech G305",
+            "preco_atual": 199.90,
+            "preco_medio_historico": 279.90,
+            "percentual_desconto": 28.0,
+            "menor_preco_historico": False,
+        }
+        roteiro_eco = media_generator.montar_roteiro_locucao_oferta(op_sem_min)
+        self.assertTrue(roteiro_eco.startswith("Economize 80 reais agora!"))
+        self.assertNotIn("menor preço", roteiro_eco.lower())
+        self.assertNotIn("mínima", roteiro_eco.lower())
+
+        # Verifica CTA universal no HTML HyperFrames
+        mp4_out = os.path.join(self.tmp_dir.name, "reel_cta.mp4")
+
+        def fake_hf(cmd, cwd=None, capture_output=True, text=True, timeout=240):
+            Path(mp4_out).write_bytes(b"0" * 60000)
+
+            class Res:
+                returncode = 0
+                stdout = "ok"
+                stderr = ""
+
+            return Res()
+
+        with patch.object(media_generator, "OUTPUT_DIR", self.tmp_dir.name):
+            with patch.object(media_generator, "ASSETS_BACKGROUNDS_DIR", self.bg_dir):
+                with patch.object(media_generator, "ASSETS_OUTROS_DIR", self.outro_dir):
+                    with patch.object(
+                        media_generator.shutil,
+                        "which",
+                        side_effect=lambda b: "hyperframes" if "hyperframes" in b else None,
+                    ):
+                        with patch.object(media_generator.subprocess, "run", side_effect=fake_hf):
+                            media_generator.gerar_video_reel_hyperframes(
+                                op_min, img_bytes=self._criar_jpeg_bytes(), arquivo_saida=mp4_out
+                            )
+        html_txt = Path(os.path.join(self.tmp_dir.name, "hf_job", "index.html")).read_text(encoding="utf-8")
+        self.assertIn("LINK NA BIO OU 1º COMENTÁRIO", html_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

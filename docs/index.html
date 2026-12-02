@@ -6,7 +6,7 @@
     <title>Gamestore | Radar de Ofertas Gamer e Tech</title>
     <meta
       name="description"
-      content="Achados de games, hardware e tech conferidos contra 180 dias de preço. Entre no canal VIP @promosgeektech ou acesse as vitrines oficiais."
+      content="Achados de games, hardware e tech sem metade do dobro, conferidos contra 180 dias de preço no Mercado Livre, Magalu e Amazon Brasil."
     />
     <meta name="theme-color" content="#0A0B0E" />
     <meta property="og:type" content="website" />
@@ -43,6 +43,7 @@
         --accent-volt: #D9FF00;
         --accent-volt-hover: #E5FF4D;
         --accent-ml: #FFE600;
+        --accent-amazon: #FF9900;
         --accent-magalu: #38BDF8;
         --accent-fb: #4F8CFF;
         --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
@@ -266,6 +267,10 @@
         border-left: 4px solid var(--accent-ml);
       }
 
+      .link-card--amazon {
+        border-left: 4px solid var(--accent-amazon);
+      }
+
       .link-card--magalu {
         border-left: 4px solid var(--accent-magalu);
       }
@@ -434,6 +439,9 @@
       .stagger-item:nth-child(4) {
         animation-delay: 135ms;
       }
+      .stagger-item:nth-child(5) {
+        animation-delay: 180ms;
+      }
 
       @media (prefers-reduced-motion: reduce) {
         .stagger-item {
@@ -476,7 +484,7 @@
             <h1 class="hero-title">Gamestore</h1>
             <p class="hero-handle">@gamestore.afiliado</p>
             <p class="hero-desc">
-              Achados de games, hardware e tech conferidos contra 180 dias de preço.
+              Achados de games, hardware e tech sem metade do dobro, conferidos contra 180 dias de preço.
             </p>
           </div>
         </section>
@@ -554,6 +562,32 @@
           </a>
 
           <a
+            class="link-card link-card--amazon stagger-item"
+            data-destino="amazon"
+            href="https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9900" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                <path d="m3.3 7 8.7 5 8.7-5"></path>
+                <path d="M12 22V12"></path>
+              </svg>
+            </span>
+            <span class="card-content">
+              <span class="card-title">Ofertas na Amazon Brasil</span>
+              <span class="card-sub">
+                Ofertas do Dia em games, hardware e tech com envio rápido.
+              </span>
+            </span>
+            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+
+          <a
             class="link-card link-card--magalu stagger-item"
             data-destino="magalu"
             href="https://www.magazinevoce.com.br/magazinedealz/"
@@ -618,7 +652,7 @@
       </main>
 
       <footer class="site-footer">
-        Links oficiais de afiliado do Mercado Livre e da Magalu. O preço é o mesmo para você e ajuda a manter o radar no ar.
+        Links oficiais de afiliado do Mercado Livre, Magalu e Amazon Brasil. O preço é o mesmo para você e ajuda a manter o radar no ar.
       </footer>
     </div>
 

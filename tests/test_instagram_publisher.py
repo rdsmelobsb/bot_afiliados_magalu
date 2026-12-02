@@ -130,6 +130,22 @@ class TestInstagramPublisher(unittest.TestCase):
         self.assertIn("Link na Bio", legenda)
         self.assertIn("@promosgeektech", legenda)
         self.assertIn("MENOR PREÇO", legenda)
+        primeira_linha = legenda.splitlines()[0]
+        self.assertTrue(primeira_linha.startswith("📉 MENOR PREÇO 180D: Controle DualSense PS5"))
+        self.assertIn("#SetupGamer", legenda)
+
+        op_eco = {
+            "nome_produto": "Mouse Gamer G305",
+            "loja": "Mercado Livre",
+            "preco_atual": 199.90,
+            "percentual_desconto": 28.0,
+            "menor_preco_historico": False,
+            "preco_medio_historico": 279.90,
+            "copy_venda": {"titulo": "Mouse Gamer G305", "corpo": "Sensor HERO.", "cta": "Garanta agora!"},
+        }
+        legenda_eco = instagram_publisher.formatar_legenda_ig(op_eco)
+        self.assertTrue(legenda_eco.splitlines()[0].startswith("🔥 Economize R$ 80: Mouse Gamer G305"))
+        self.assertNotIn("MENOR PREÇO", legenda_eco)
 
     def test_workflow_expoe_ig_user_id_e_flags(self):
         from pathlib import Path

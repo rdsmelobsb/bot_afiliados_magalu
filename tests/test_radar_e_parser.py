@@ -505,6 +505,19 @@ class TestRadar180dEParserGemini(unittest.TestCase):
             magalu_scrapper._bonus_nicho_gamestore({"nome_produto": "Fechadura Inteligente de Embutir Wi-Fi"}),
             -150.0,
         )
+        self.assertEqual(
+            magalu_scrapper._bonus_nicho_gamestore({"nome_produto": "Mesa de Som Taramps T0302"}),
+            -150.0,
+        )
+        self.assertEqual(
+            magalu_scrapper._bonus_nicho_gamestore({"nome_produto": "Caixa Amplificada Vivensis 1800W"}),
+            -150.0,
+        )
+        self.assertGreater(
+            magalu_scrapper._bonus_nicho_gamestore({"nome_produto": "Caixa de Som Bluetooth JBL Go 4"}),
+            0.0,
+        )
+        self.assertNotIn("smart house e música", magalu_scrapper.ALPHA_PROFIT_SYSTEM_PROMPT.lower())
 
         # 3. Telegram Top 10 descarta lixeiras/fechaduras mesmo com desconto alto
         tech_items = [
