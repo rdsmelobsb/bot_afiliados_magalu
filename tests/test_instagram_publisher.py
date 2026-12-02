@@ -82,13 +82,21 @@ class TestInstagramPublisher(unittest.TestCase):
         resp_ok_c.json.return_value = {"id": "c_story"}
         resp_ok_p = MagicMock(status_code=200)
         resp_ok_p.json.return_value = {"id": "ig_story_1"}
+        resp_st1 = MagicMock(status_code=200)
+        resp_st1.json.return_value = {"status_code": "IN_PROGRESS"}
+        resp_st2 = MagicMock(status_code=200)
+        resp_st2.json.return_value = {"status_code": "FINISHED"}
+        mock_get_story = MagicMock(side_effect=[resp_st1, resp_st2])
         mid = instagram_publisher.publicar_story_ig(
             "178414000001",
             "tok_fb",
             "https://scontent.fbcdn.net/story.jpg",
+            intervalo=0,
+            http_get=mock_get_story,
             http_post=MagicMock(side_effect=[resp_ok_c, resp_ok_p]),
         )
         self.assertEqual(mid, "ig_story_1")
+        self.assertEqual(mock_get_story.call_count, 2)
 
         resp_403 = MagicMock(status_code=403, text='{"error":{"message":"Missing instagram_content_publish"}}')
         mid_fail = instagram_publisher.publicar_foto_feed_ig(
@@ -131,6 +139,43 @@ class TestInstagramPublisher(unittest.TestCase):
         self.assertIn("IG_USER_ID: ${{ secrets.IG_USER_ID }}", conteudo)
         self.assertIn("IG_REELS_ENABLED: 'true'", conteudo)
         self.assertIn("IG_STORIES_ENABLED: 'true'", conteudo)
+
+    def test_publicar_reel_ig_resumable_envia_binario_e_publica(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            mp4_path = os.path.join(tmp, "reel.mp4")
+            with open(mp4_path, "wb") as f:
+                f.write(b"\x00\x00\x00\x18ftypmp42FAKEVIDEO")
+
+            r_init = MagicMock(status_code=200)
+            r_init.json.return_value = {
+                "id": "179123456",
+                "uri": "https://rupload.facebook.com/ig-api-upload/v21.0/179123456",
+            }
+            r_up = MagicMock(status_code=200)
+            r_pub = MagicMock(status_code=200)
+            r_pub.json.return_value = {"id": "ig_reel_resumable_1"}
+            mock_post = MagicMock(side_effect=[r_init, r_up, r_pub])
+
+            r_st = MagicMock(status_code=200)
+            r_st.json.return_value = {"status_code": "FINISHED", "status": "Finished"}
+            mock_get = MagicMock(return_value=r_st)
+
+            mid = instagram_publisher.publicar_reel_ig_resumable(
+                ig_user_id="178414000001",
+                page_token="tok_fb",
+                mp4_path=mp4_path,
+                caption="Reel teste sem URL!",
+                intervalo=0,
+                http_get=mock_get,
+                http_post=mock_post,
+            )
+            self.assertEqual(mid, "ig_reel_resumable_1")
+            self.assertEqual(mock_post.call_count, 3)
+            self.assertEqual(
+                mock_post.call_args_list[1].args[0],
+                "https://rupload.facebook.com/ig-api-upload/v21.0/179123456",
+            )
 
 
 if __name__ == "__main__":

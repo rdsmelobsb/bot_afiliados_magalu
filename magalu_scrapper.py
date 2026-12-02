@@ -3023,7 +3023,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                     import instagram_publisher
                     if instagram_publisher.ig_habilitado() and video_id:
                         legenda_ig = instagram_publisher.formatar_legenda_ig(op, preco_antigo=preco_antigo)
-                        instagram_publisher.espelhar_reel_fb_no_ig(video_id, page_token, legenda_ig)
+                        instagram_publisher.espelhar_reel_fb_no_ig(video_id, page_token, legenda_ig, mp4_path=mp4_path)
                 except Exception as ig_err:
                     logging.warning(f"⚠️ [IG Reel] Falha isolada ao espelhar Reel de oferta: {ig_err}")
             else:
