@@ -320,6 +320,116 @@ class TestAmazonScraper(unittest.TestCase):
         )
         self.assertEqual(stats.get("rotas_sem_itens"), 1)
 
+    def test_detector_bloqueio_amazon_diferencia_catalogo_real_de_interstitial_e_captcha(self):
+        padding_450kb = "<!-- ok -->" * 42_000
+
+        # 1) Página real ~450 KB com card data-asin válido + "Continuar comprando" + "akamai"
+        html_real_com_cards = (
+            "<html><head><title>Amazon.com.br Mais Vendidos: Games e Consoles</title></head><body>"
+            '<div data-asin="B0FPGF9J2J"><a href="/dp/B0FPGF9J2J">'
+            '<img alt="PlayStation 5 Slim Digital 825GB" src="https://images-na.ssl-images-amazon.com/images/I/ps5.jpg" />'
+            "</a><span>R$ 3.499,90</span></div>"
+            "<button>Continuar comprando</button><script>/* akamai ref */</script>"
+            f"{padding_450kb}</body></html>"
+        )
+        self.assertGreaterEqual(len(html_real_com_cards.encode("utf-8")), 440_000)
+        self.assertFalse(amazon_scraper._resposta_eh_bloqueio_amazon(200, html_real_com_cards))
+
+        # 2) Página real ~450 KB sem data-asin (ex.: mudança de DOM) + "Continuar comprando"
+        html_real_sem_cards = (
+            "<html><head><title>Amazon.com.br Mais Vendidos: Informática</title></head><body>"
+            "<button>Continuar comprando</button>"
+            f"{padding_450kb}</body></html>"
+        )
+        self.assertFalse(amazon_scraper._resposta_eh_bloqueio_amazon(200, html_real_sem_cards))
+
+        # 3) Interstitial pequeno (<= 80 KB) com data-asin="" vazio + frases genéricas
+        html_interstitial_continuar = (
+            '<html><title>Amazon.com.br</title><body><div data-asin=""></div>'
+            "<button>Continuar comprando</button></body></html>"
+        )
+        html_interstitial_botao = (
+            "<html><title>Amazon.com.br</title><body>"
+            "<p>Clique no botão abaixo para continuar</p></body></html>"
+        )
+        self.assertTrue(amazon_scraper._resposta_eh_bloqueio_amazon(200, html_interstitial_continuar))
+        self.assertTrue(amazon_scraper._resposta_eh_bloqueio_amazon(200, html_interstitial_botao))
+
+        # 4) CAPTCHA explícito sem data-asin válido mesmo acima de 80 KB
+        html_captcha_grande = (
+            "<html><title>Amazon.com.br</title><body>"
+            '<form action="/errors/validateCaptcha">Digite os caracteres</form>'
+            f"{' ' * 90_000}</body></html>"
+        )
+        self.assertTrue(amazon_scraper._resposta_eh_bloqueio_amazon(200, html_captcha_grande))
+
+        # 5) Status HTTP de bloqueio sempre retorna True; 200 com HTML vazio/None retorna False
+        for status in (403, 406, 429, 503):
+            self.assertTrue(amazon_scraper._resposta_eh_bloqueio_amazon(status, html_real_com_cards))
+        self.assertFalse(amazon_scraper._resposta_eh_bloqueio_amazon(200, ""))
+        self.assertFalse(amazon_scraper._resposta_eh_bloqueio_amazon(200, None))
+
+    def test_coleta_amazon_450kb_com_continuar_comprando_nao_dispara_circuit_breaker(self):
+        padding_450kb = "<!-- catalogo -->" * 27_000
+        html_games = (
+            "<html><head><title>Amazon.com.br Mais Vendidos: Games e Consoles</title></head><body>"
+            '<div data-asin="B0FPGF9J2J"><a href="/PlayStation-5/dp/B0FPGF9J2J">'
+            '<img alt="PlayStation 5 Slim Digital 825GB" '
+            'src="https://images-na.ssl-images-amazon.com/images/I/ps5._AC_UL900_SR900,600_.jpg" />'
+            "</a><span>R$ 3.499,90</span></div>"
+            "<button>Continuar comprando</button>"
+            f"{padding_450kb}</body></html>"
+        )
+        html_sem_cards = (
+            "<html><head><title>Amazon.com.br Mais Vendidos: Computadores</title></head><body>"
+            "<button>Continuar comprando</button><script>/* akamai */</script>"
+            f"{padding_450kb}</body></html>"
+        )
+
+        resp_games = MagicMock(status_code=200, text=html_games)
+        resp_comp = MagicMock(status_code=200, text=html_sem_cards)
+        http_get = MagicMock(side_effect=[resp_games, resp_comp])
+        diag_fn = MagicMock()
+
+        itens, stats = amazon_scraper.coletar_catalogo_amazon(
+            rotas=[
+                ("https://www.amazon.com.br/gp/bestsellers/videogames", "Games"),
+                ("https://www.amazon.com.br/gp/bestsellers/computers", "Informática"),
+            ],
+            tag="rdsmelobsb-20",
+            http_get=http_get,
+            max_rotas=2,
+            max_bloqueios=2,
+            pausa_segundos=0,
+            diagnosticar_fn=diag_fn,
+        )
+        self.assertEqual(len(itens), 1)
+        self.assertEqual(itens[0]["sku"], "AMZ_B0FPGF9J2J")
+        self.assertEqual(stats["bloqueios_waf"], 0)
+        self.assertEqual(stats["rotas_sem_itens"], 1)
+        self.assertFalse(stats["circuit_breaker_ativado"])
+        diag_fn.assert_not_called()
+
+        # Interstitial real curto (2x seguidas) deve seguir acionando o Circuit Breaker
+        resp_interstitial = MagicMock(
+            status_code=200,
+            text='<html><title>Amazon.com.br</title><body><div data-asin=""></div>Continuar comprando</body></html>',
+        )
+        itens_bloq, stats_bloq = amazon_scraper.coletar_catalogo_amazon(
+            rotas=[
+                ("https://www.amazon.com.br/gp/bestsellers/videogames", "Games"),
+                ("https://www.amazon.com.br/gp/bestsellers/computers", "Informática"),
+                ("https://www.amazon.com.br/gp/bestsellers/electronics", "Áudio & Geek"),
+            ],
+            http_get=MagicMock(return_value=resp_interstitial),
+            max_rotas=3,
+            max_bloqueios=2,
+            pausa_segundos=0,
+        )
+        self.assertEqual(itens_bloq, [])
+        self.assertEqual(stats_bloq["bloqueios_waf"], 2)
+        self.assertTrue(stats_bloq["circuit_breaker_ativado"])
+
 
 if __name__ == "__main__":
     unittest.main()

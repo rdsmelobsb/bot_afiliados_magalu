@@ -81,12 +81,17 @@ _INDICADORES_CAPTCHA_AMAZON = (
     "enter the characters you see below",
     "api-services-support@amazon.com",
     "robot check",
-    "sorry! something went wrong",
     "digite os caracteres",
+)
+
+_INDICADORES_INTERSTITIAL_AMAZON = (
+    "sorry! something went wrong",
     "clique no botão abaixo para continuar",
     "clique no botao abaixo para continuar",
     "continuar comprando",
 )
+
+_MAX_BYTES_INTERSTITIAL_AMAZON = 80_000
 
 _USER_AGENTS_AMAZON = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -99,6 +104,7 @@ _USER_AGENTS_AMAZON = (
 
 _RE_ASIN_PATH = re.compile(r"/(?:dp|gp/product|gp/aw/d)/([A-Z0-9]{10})(?:[/?#]|$)", re.IGNORECASE)
 _RE_ASIN_PURO = re.compile(r"^[A-Z0-9]{10}$", re.IGNORECASE)
+_RE_DATA_ASIN_CARD = re.compile(r'data-asin\s*=\s*["\'][A-Z0-9]{10}["\']', re.IGNORECASE)
 _RE_PRECO_BR = re.compile(r"R\$\s*([\d\.]+,\d{2})")
 _RE_PRECO_SPANS_BR = re.compile(r"R\$\s*([\d\.]+)\s*,\s*(\d{2})")
 _RE_PARCELAMENTO_BR = re.compile(r"\b\d+\s*x\s*(?:de\s*)?R\$", re.IGNORECASE)
@@ -390,8 +396,17 @@ def diagnosticar_html_amazon_vazio(url, status_code, html_content):
 def _resposta_eh_bloqueio_amazon(status_code, html_content):
     if status_code in (403, 406, 429, 503):
         return True
-    html_l = str(html_content or "").lower()
-    return any(ind in html_l for ind in _INDICADORES_CAPTCHA_AMAZON)
+    html_s = str(html_content or "")
+    if not html_s:
+        return False
+    if _RE_DATA_ASIN_CARD.search(html_s):
+        return False
+    html_l = html_s.lower()
+    if any(ind in html_l for ind in _INDICADORES_CAPTCHA_AMAZON):
+        return True
+    if len(html_s.encode("utf-8", errors="ignore")) <= _MAX_BYTES_INTERSTITIAL_AMAZON:
+        return any(ind in html_l for ind in _INDICADORES_INTERSTITIAL_AMAZON)
+    return False
 
 
 def coletar_catalogo_amazon(
