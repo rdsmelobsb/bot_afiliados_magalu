@@ -320,6 +320,9 @@ def publicar_reel_ig_resumable(
     intervalo=5.0,
     max_tentativas=2,
     intervalo_retry=3.0,
+    thumb_offset=None,
+    cover_url=None,
+    share_to_feed=True,
     http_get=None,
     http_post=None,
 ):
@@ -340,15 +343,21 @@ def publicar_reel_ig_resumable(
     for tentativa in range(1, tentativas_total + 1):
         t0 = time.monotonic()
         try:
+            payload_init = {
+                "media_type": "REELS",
+                "upload_type": "resumable",
+                "caption": limpar_urls_legenda_ig(caption),
+                "share_to_feed": "true" if share_to_feed else "false",
+                "access_token": page_token,
+            }
+            if cover_url:
+                payload_init["cover_url"] = str(cover_url).strip()
+            elif thumb_offset is not None and int(thumb_offset) > 0:
+                payload_init["thumb_offset"] = str(int(thumb_offset))
+
             resp = http_post(
                 f"{GRAPH_API_BASE}/{ig_user_id}/media",
-                data={
-                    "media_type": "REELS",
-                    "upload_type": "resumable",
-                    "caption": limpar_urls_legenda_ig(caption),
-                    "share_to_feed": "true",
-                    "access_token": page_token,
-                },
+                data=payload_init,
                 timeout=25,
             )
             if getattr(resp, "status_code", 0) != 200:
@@ -418,6 +427,9 @@ def publicar_reel_ig(
     caption,
     timeout_segundos=60,
     intervalo=5.0,
+    thumb_offset=None,
+    cover_url=None,
+    share_to_feed=True,
     http_get=None,
     http_post=None,
 ):
@@ -429,15 +441,21 @@ def publicar_reel_ig(
             return None
         http_post = requests.post
     try:
+        payload_reel = {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": limpar_urls_legenda_ig(caption),
+            "share_to_feed": "true" if share_to_feed else "false",
+            "access_token": page_token,
+        }
+        if cover_url:
+            payload_reel["cover_url"] = str(cover_url).strip()
+        elif thumb_offset is not None and int(thumb_offset) > 0:
+            payload_reel["thumb_offset"] = str(int(thumb_offset))
+
         resp = http_post(
             f"{GRAPH_API_BASE}/{ig_user_id}/media",
-            data={
-                "media_type": "REELS",
-                "video_url": video_url,
-                "caption": limpar_urls_legenda_ig(caption),
-                "share_to_feed": "true",
-                "access_token": page_token,
-            },
+            data=payload_reel,
             timeout=25,
         )
         if getattr(resp, "status_code", 0) != 200:
@@ -498,7 +516,16 @@ def espelhar_story_fb_no_ig(photo_id, page_token, ig_user_id=None, http_get=None
 
 
 def espelhar_reel_fb_no_ig(
-    video_id, page_token, caption, ig_user_id=None, mp4_path=None, http_get=None, http_post=None
+    video_id,
+    page_token,
+    caption,
+    ig_user_id=None,
+    mp4_path=None,
+    thumb_offset=2500,
+    cover_url=None,
+    share_to_feed=True,
+    http_get=None,
+    http_post=None,
 ):
     """Helper isolado: publica Reel no Instagram via Resumable Upload (mp4_path) ou fallback CDN Meta (video_id)."""
     if not ig_habilitado() or not _env_bool("IG_REELS_ENABLED", True):
@@ -511,14 +538,219 @@ def espelhar_reel_fb_no_ig(
     media_id = None
     if mp4_path and os.path.exists(mp4_path):
         media_id = publicar_reel_ig_resumable(
-            ig_id, page_token, mp4_path, caption, http_get=http_get, http_post=http_post
+            ig_id,
+            page_token,
+            mp4_path,
+            caption,
+            thumb_offset=thumb_offset,
+            cover_url=cover_url,
+            share_to_feed=share_to_feed,
+            http_get=http_get,
+            http_post=http_post,
         )
     if not media_id and video_id:
         vid_url = obter_url_publica_video_fb(video_id, page_token, http_get=http_get)
         if vid_url:
             host_vid = vid_url.split("/")[2] if "://" in vid_url else "unknown"
             logging.info(f"🎬 [IG Reel] Acionando fallback via video_url (host={host_vid})...")
-            media_id = publicar_reel_ig(ig_id, page_token, vid_url, caption, http_get=http_get, http_post=http_post)
+            media_id = publicar_reel_ig(
+                ig_id,
+                page_token,
+                vid_url,
+                caption,
+                thumb_offset=thumb_offset,
+                cover_url=cover_url,
+                share_to_feed=share_to_feed,
+                http_get=http_get,
+                http_post=http_post,
+            )
     if media_id:
-        logging.info(f"🎬 [IG Reel] Publicado com sucesso no Instagram (media_id={media_id})!")
+        logging.info(
+            f"🎬 [IG Reel] Publicado com sucesso no Instagram (media_id={media_id}, "
+            f"share_to_feed={share_to_feed}, thumb_offset={thumb_offset})!"
+        )
+    return media_id
+
+
+def formatar_legenda_carrossel_ig(ofertas):
+    """Monta legenda limpa (sem URLs) para o Carrossel Light 'Radar do Dia — Top 3 Achados' no Instagram."""
+    linhas = [
+        "📊 RADAR 180D • TOP 3 ACHADOS DE HOJE",
+        "Preços conferidos contra a mediana dos últimos 180 dias — sem metade do dobro.",
+        "",
+    ]
+    for idx, item in enumerate(list(ofertas or [])[:3], start=1):
+        op = item[0] if isinstance(item, (tuple, list)) else item
+        preco_ant = item[2] if isinstance(item, (tuple, list)) and len(item) >= 3 else op.get("preco_antigo")
+        copy = (op or {}).get("copy_venda", {}) or {}
+        nome = limpar_urls_legenda_ig(copy.get("titulo") or (op or {}).get("nome_produto") or f"Oferta #{idx}")
+        if len(nome) > 68:
+            nome = nome[:65].rsplit(" ", 1)[0] + "..."
+        preco_atual = float((op or {}).get("preco_atual", 0.0) or 0.0)
+        loja_raw = str((op or {}).get("loja", "") or "").lower()
+        if "amazon" in loja_raw:
+            loja_tag = "🟠 Amazon BR"
+        elif "mercado" in loja_raw:
+            loja_tag = "🟡 Mercado Livre"
+        else:
+            loja_tag = "🔵 Magalu"
+        selo = " • 📉 Mínima 180D" if (op or {}).get("menor_preco_historico") else ""
+        ref = float(preco_ant or 0.0)
+        if ref <= preco_atual:
+            ref = float((op or {}).get("preco_medio_historico") or 0.0)
+        eco_txt = f" (economia de R$ {ref - preco_atual:.0f})" if ref > preco_atual and (ref - preco_atual) >= 15 else ""
+        linhas.append(f"{idx}. {nome} — R$ {preco_atual:.2f}{eco_txt} [{loja_tag}{selo}]")
+
+    linhas.extend([
+        "",
+        "👉 Arraste para ver os detalhes de cada oferta.",
+        "💾 Salve o post e mande para quem está montando ou atualizando o setup.",
+        "🔗 Links oficiais no Link na Bio (@gamestore.afiliado)",
+        "📢 Alertas em tempo real às 10h, 15h e 20h no Telegram: @promosgeektech",
+        "",
+        "#Radar180D #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
+    ])
+    return "\n".join(linhas)
+
+
+def subir_foto_oculta_fb_para_cdn(img_path, page_id, page_token, http_get=None, http_post=None):
+    """Sobe um JPEG local como foto não publicada no Facebook e devolve a URL pública na CDN da Meta."""
+    if not img_path or not os.path.exists(img_path) or not page_id or not page_token:
+        return ""
+    if http_post is None:
+        if requests is None:
+            return ""
+        http_post = requests.post
+    try:
+        with open(img_path, "rb") as f_img:
+            img_bytes = f_img.read()
+        resp = http_post(
+            f"{GRAPH_API_BASE}/{page_id}/photos",
+            data={"published": "false", "access_token": page_token},
+            files={"source": (os.path.basename(img_path), img_bytes, "image/jpeg")},
+            timeout=25,
+        )
+        if getattr(resp, "status_code", 0) != 200:
+            logging.warning(
+                f"📸 [IG CDN] Falha no upload oculto de {os.path.basename(img_path)} "
+                f"(status={getattr(resp, 'status_code', 0)}): {getattr(resp, 'text', '')[:240]}"
+            )
+            return ""
+        photo_id = (resp.json() or {}).get("id")
+        if not photo_id:
+            return ""
+        return obter_url_publica_foto_fb(photo_id, page_token, http_get=http_get)
+    except Exception as exc:
+        logging.warning(f"📸 [IG CDN] Exceção ao subir slide {img_path}: {exc}")
+        return ""
+
+
+def publicar_carrossel_ig(
+    ig_user_id,
+    page_token,
+    image_urls,
+    caption,
+    timeout_segundos=45,
+    intervalo=3.0,
+    http_get=None,
+    http_post=None,
+):
+    """Publica um Carrossel (2 a 10 imagens) no Feed do Instagram via Graph API."""
+    urls_validas = [str(u).strip() for u in (image_urls or []) if str(u or "").strip()]
+    if not ig_user_id or not page_token or len(urls_validas) < 2:
+        return None
+    if http_post is None:
+        if requests is None:
+            return None
+        http_post = requests.post
+
+    child_ids = []
+    try:
+        for idx, url_img in enumerate(urls_validas[:10], start=1):
+            r_item = http_post(
+                f"{GRAPH_API_BASE}/{ig_user_id}/media",
+                data={
+                    "image_url": url_img,
+                    "is_carousel_item": "true",
+                    "access_token": page_token,
+                },
+                timeout=20,
+            )
+            if getattr(r_item, "status_code", 0) != 200:
+                logging.warning(
+                    f"⚠️ [IG Carrossel] Falha no slide {idx} ({getattr(r_item, 'status_code', 0)}): "
+                    f"{getattr(r_item, 'text', '')[:240]}"
+                )
+                return None
+            cid = (r_item.json() or {}).get("id")
+            if not cid:
+                return None
+            if not aguardar_container_ig(
+                cid, page_token, timeout_segundos=timeout_segundos, intervalo=intervalo, http_get=http_get
+            ):
+                return None
+            child_ids.append(str(cid))
+
+        r_parent = http_post(
+            f"{GRAPH_API_BASE}/{ig_user_id}/media",
+            data={
+                "media_type": "CAROUSEL",
+                "children": ",".join(child_ids),
+                "caption": limpar_urls_legenda_ig(caption),
+                "access_token": page_token,
+            },
+            timeout=25,
+        )
+        if getattr(r_parent, "status_code", 0) != 200:
+            logging.warning(
+                f"⚠️ [IG Carrossel] Falha ao criar container pai ({getattr(r_parent, 'status_code', 0)}): "
+                f"{getattr(r_parent, 'text', '')[:240]}"
+            )
+            return None
+        parent_id = (r_parent.json() or {}).get("id")
+        if not parent_id:
+            return None
+        if not aguardar_container_ig(
+            parent_id, page_token, timeout_segundos=timeout_segundos, intervalo=intervalo, http_get=http_get
+        ):
+            return None
+        return _publicar_container_ig(ig_user_id, page_token, parent_id, http_post)
+    except Exception as exc:
+        logging.warning(f"⚠️ [IG Carrossel] Exceção ao publicar carrossel: {exc}")
+        return None
+
+
+def publicar_carrossel_local_no_ig(
+    page_id,
+    page_token,
+    slide_paths,
+    caption,
+    ig_user_id=None,
+    http_get=None,
+    http_post=None,
+):
+    """Helper isolado Zero-Infra: hospeda slides JPEGs na CDN Meta (foto oculta FB) e publica Carrossel no IG."""
+    if not ig_habilitado() or not _env_bool("IG_CAROUSEL_ENABLED", True):
+        return None
+    ig_id = resolver_ig_user_id(page_token, ig_user_id=ig_user_id, http_get=http_get)
+    if not ig_id:
+        logging.warning("⚠️ [IG Carrossel] IG_USER_ID não configurado/encontrado. Pulando carrossel.")
+        return None
+
+    urls_cdn = []
+    for path in list(slide_paths or [])[:10]:
+        url = subir_foto_oculta_fb_para_cdn(path, page_id, page_token, http_get=http_get, http_post=http_post)
+        if not url:
+            logging.warning(f"⚠️ [IG Carrossel] Slide {path} não gerou URL na CDN Meta. Abortando carrossel.")
+            return None
+        urls_cdn.append(url)
+
+    if len(urls_cdn) < 2:
+        return None
+
+    media_id = publicar_carrossel_ig(
+        ig_id, page_token, urls_cdn, caption, http_get=http_get, http_post=http_post
+    )
+    if media_id:
+        logging.info(f"🎠 [IG Carrossel] Publicado com sucesso no Instagram ({len(urls_cdn)} slides, media_id={media_id})!")
     return media_id

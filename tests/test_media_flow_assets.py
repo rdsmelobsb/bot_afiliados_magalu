@@ -141,7 +141,7 @@ class TestMediaFlowAssets(unittest.TestCase):
         self.assertIn("scale=1080:1920", cmd_b)
         self.assertIn("crop=1080:1920", cmd_b)
         self.assertIn("fps=30", cmd_b)
-        self.assertIn("black@0.60", cmd_b)
+        self.assertIn("black@0.28", cmd_b)
         self.assertIn("yuv420p", cmd_b)
         self.assertIn("-an", cmd_b)
 
@@ -340,6 +340,95 @@ class TestMediaFlowAssets(unittest.TestCase):
                             )
         html_txt = Path(os.path.join(self.tmp_dir.name, "hf_job", "index.html")).read_text(encoding="utf-8")
         self.assertIn("LINK NA BIO OU 1º COMENTÁRIO", html_txt)
+        # Frame 0 deve nascer 100% visível (sem opacity: 0 em #product-stage ou #headline)
+        self.assertNotIn("opacity: 0", html_txt)
+
+    def test_grid_multissuperficie_light_carrossel_e_destaques(self):
+        # 1. Paletas distintas por loja + variante light + mínima 180D
+        t_ml = media_generator._resolver_tema_loja({"loja": "Mercado Livre"})
+        t_mag = media_generator._resolver_tema_loja({"loja": "Magalu"})
+        t_amz = media_generator._resolver_tema_loja({"loja": "Amazon Brasil"})
+        t_min = media_generator._resolver_tema_loja({"loja": "Mercado Livre", "menor_preco_historico": True})
+        t_light = media_generator._resolver_tema_loja({"loja": "Magalu"}, variante="light")
+
+        self.assertNotEqual(t_ml["bg_top_hex"], t_mag["bg_top_hex"])
+        self.assertNotEqual(t_ml["bg_top_hex"], t_amz["bg_top_hex"])
+        self.assertNotEqual(t_ml["bg_top_hex"], t_min["bg_top_hex"])
+        self.assertTrue(t_light["is_light"])
+        self.assertEqual(t_light["bg_top_hex"], "#F4F6FA")
+
+        # 2. Alternância por horário (10h BRT -> light; 15h/20h -> dark)
+        from datetime import datetime, timedelta, timezone
+        tz_brt = timezone(timedelta(hours=-3))
+        with patch.dict(os.environ, {"REEL_LIGHT_ALTERNATION": "true"}, clear=False):
+            self.assertEqual(
+                media_generator.escolher_variante_visual_rodada(datetime(2026, 12, 3, 10, 0, tzinfo=tz_brt)),
+                "light",
+            )
+            self.assertEqual(
+                media_generator.escolher_variante_visual_rodada(datetime(2026, 12, 3, 15, 0, tzinfo=tz_brt)),
+                "dark",
+            )
+
+        # 3. Carrossel Light 4:5 (Capa + 3 ofertas + CTA = 5 slides 1080x1350)
+        img_b = self._criar_jpeg_bytes((500, 500))
+        itens = [
+            ({"nome_produto": "SSD NVMe 1TB Kingston", "loja": "Mercado Livre", "preco_atual": 349.9, "percentual_desconto": 28, "menor_preco_historico": True}, img_b, 489.9, "https://ml.test/1"),
+            ({"nome_produto": "Headset Gamer Sem Fio", "loja": "Magalu", "preco_atual": 289.9, "percentual_desconto": 22, "menor_preco_historico": False}, img_b, 379.9, "https://magalu.test/2"),
+            ({"nome_produto": "Controle DualSense PS5", "loja": "Amazon Brasil", "preco_atual": 369.0, "percentual_desconto": 19, "menor_preco_historico": True}, img_b, 459.0, "https://amz.test/3"),
+        ]
+        car_dir = os.path.join(self.tmp_dir.name, "carrossel")
+        slides = media_generator.gerar_carrossel_radar_dia(itens, data_label="03/12", output_dir=car_dir)
+        self.assertEqual(len(slides), 5)
+        for sp in slides:
+            self.assertTrue(os.path.exists(sp))
+            with Image.open(sp) as im_s:
+                self.assertEqual(im_s.size, (1080, 1350))
+
+        # Valida que o fundo da capa e do slide 2 são claros (pixel de canto superior-esquerdo abaixo da barra)
+        with Image.open(slides[0]) as im_capa:
+            r, g, b = im_capa.getpixel((20, 40))
+            self.assertGreater((r + g + b) / 3.0, 220.0)
+        with Image.open(slides[1]) as im_o1:
+            r, g, b = im_o1.getpixel((20, 40))
+            self.assertGreater((r + g + b) / 3.0, 220.0)
+
+        # 4. Capas de Destaques (4 imagens 1080x1920)
+        dest_dir = os.path.join(self.tmp_dir.name, "destaques")
+        destaques = media_generator.gerar_capas_destaques_perfil(output_dir=dest_dir)
+        self.assertEqual(len(destaques), 4)
+        for dp in destaques:
+            with Image.open(dp) as im_d:
+                self.assertEqual(im_d.size, (1080, 1920))
+
+        # 5. Fallback ffmpeg não injeta fade-in preto no frame 0
+        card_9x16 = media_generator.gerar_card_vertical_9x16(
+            itens[0][0], img_bytes=img_b, preco_antigo=489.9, modo="reel",
+            arquivo_saida=os.path.join(self.tmp_dir.name, "card_light.jpg"),
+            variante="light",
+        )
+        self.assertTrue(os.path.exists(card_9x16))
+        cmds_fb = []
+
+        def fake_ff_reel(cmd, capture_output=True, text=True, timeout=120):
+            cmds_fb.append(" ".join(cmd))
+            Path(cmd[-1]).write_bytes(b"0" * 20000)
+
+            class Res:
+                returncode = 0
+                stderr = ""
+
+            return Res()
+
+        with patch.object(media_generator.shutil, "which", return_value="ffmpeg"):
+            with patch.object(media_generator.subprocess, "run", side_effect=fake_ff_reel):
+                media_generator.gerar_video_reel_mp4(
+                    card_9x16,
+                    arquivo_saida=os.path.join(self.tmp_dir.name, "reel_fb.mp4"),
+                    aplicar_outro=False,
+                )
+        self.assertTrue(cmds_fb)
+        self.assertNotIn("fade=t=in:st=0", cmds_fb[0])
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ import csv
 from urllib.parse import urlparse, parse_qs 
 import re 
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 import storage_db
@@ -2844,7 +2844,9 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
     try:
         from media_generator import (
+            escolher_variante_visual_rodada,
             gerar_card_vertical_9x16,
+            gerar_carrossel_radar_dia,
             gerar_locucao_ptbr,
             gerar_video_reel_hyperframes,
             gerar_video_reel_mp4,
@@ -2916,7 +2918,8 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
     # Pré-seleciona ofertas com foto válida baixada (nunca publica Reel/Story com caixa branca vazia)
     top_ofertas_com_foto = []
-    limite_necessario = max(max_reels, max_stories)
+    carrossel_habilitado = str(os.getenv("IG_CAROUSEL_ENABLED", "true")).strip().lower() in ("1", "true", "yes", "on", "sim")
+    limite_necessario = max(5 if carrossel_habilitado else 0, max_reels, max_stories)
     for op in candidatas_ordenadas:
         sku = str(op.get("sku_selecionado", ""))
         url_op = str(op.get("url_afiliado", "") or "").strip()
@@ -2939,7 +2942,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
     # --- 1. FACEBOOK REELS (MP4 9:16 animado + link no 1º comentário) ---
     for idx, (op, img_bytes, preco_antigo, url_op) in enumerate(top_ofertas_com_foto[:max_reels], start=1):
-
+        variante_reel = escolher_variante_visual_rodada(indice=idx - 1)
         voz_path = gerar_locucao_ptbr(
             op, preco_antigo=preco_antigo,
             arquivo_saida=os.path.join(OUTPUT_DIR, f"reel_voz_{idx}.mp3")
@@ -2952,11 +2955,13 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
             preco_antigo=preco_antigo,
             audio_path=voz_path,
             arquivo_saida=mp4_alvo,
+            variante=variante_reel,
         )
         if not mp4_path:
             card_path = gerar_card_vertical_9x16(
                 op, img_bytes=img_bytes, preco_antigo=preco_antigo, modo="reel",
-                arquivo_saida=os.path.join(OUTPUT_DIR, f"reel_card_{idx}.jpg")
+                arquivo_saida=os.path.join(OUTPUT_DIR, f"reel_card_{idx}.jpg"),
+                variante=variante_reel,
             )
             mp4_path = gerar_video_reel_mp4(
                 card_path,
@@ -3027,7 +3032,14 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                     import instagram_publisher
                     if instagram_publisher.ig_habilitado() and video_id:
                         legenda_ig = instagram_publisher.formatar_legenda_ig(op, preco_antigo=preco_antigo)
-                        instagram_publisher.espelhar_reel_fb_no_ig(video_id, page_token, legenda_ig, mp4_path=mp4_path)
+                        instagram_publisher.espelhar_reel_fb_no_ig(
+                            video_id,
+                            page_token,
+                            legenda_ig,
+                            mp4_path=mp4_path,
+                            thumb_offset=2500,
+                            share_to_feed=True,
+                        )
                 except Exception as ig_err:
                     logging.warning(f"⚠️ [IG Reel] Falha isolada ao espelhar Reel de oferta: {ig_err}")
             else:
@@ -3037,10 +3049,11 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
     # --- 2. FACEBOOK STORIES (Cards 9:16 HD) ---
     for idx, (op, img_bytes, preco_antigo, url_op) in enumerate(top_ofertas_com_foto[:max_stories], start=1):
-
+        variante_story = "light" if (idx % 2 == 0) else "dark"
         story_path = gerar_card_vertical_9x16(
             op, img_bytes=img_bytes, preco_antigo=preco_antigo, modo="story",
-            arquivo_saida=os.path.join(OUTPUT_DIR, f"story_oferta_{idx}.jpg")
+            arquivo_saida=os.path.join(OUTPUT_DIR, f"story_oferta_{idx}.jpg"),
+            variante=variante_story,
         )
         if not story_path or not os.path.exists(story_path):
             continue
@@ -3083,6 +3096,76 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
             logging.warning(f"Exceção ao publicar Facebook Story: {e}")
 
         time.sleep(3)
+
+    # --- 3. INSTAGRAM CARROSSEL LIGHT 4:5 ("RADAR DO DIA • TOP 3") — 1x/dia às 20h BRT (isolado) ---
+    try:
+        import instagram_publisher
+        if (
+            instagram_publisher.ig_habilitado()
+            and carrossel_habilitado
+            and len(top_ofertas_com_foto) >= 2
+        ):
+            tz_brt = timezone(timedelta(hours=-3))
+            agora_brt_dt = datetime.now(tz_brt)
+            hoje_str = agora_brt_dt.strftime("%Y-%m-%d")
+            forcar_car = str(os.getenv("IG_CAROUSEL_FORCE", "false")).strip().lower() in ("1", "true", "yes", "on", "sim")
+            na_janela_20h = (18 <= agora_brt_dt.hour <= 23) or forcar_car
+
+            ja_postou_hoje = False
+            if na_janela_20h and not forcar_car:
+                conn_meta = None
+                try:
+                    conn_meta = storage_db.conectar_db()
+                    storage_db.inicializar_db(conn_meta)
+                    ultimo_dia, _ = storage_db.obter_metadado(conn_meta, "ig_carrossel_ultimo_dia")
+                    ja_postou_hoje = (str(ultimo_dia or "").strip() == hoje_str)
+                except Exception as meta_err:
+                    logging.debug(f"Aviso ao consultar trava diária do Carrossel IG: {meta_err}")
+                finally:
+                    if conn_meta is not None:
+                        conn_meta.close()
+
+            if na_janela_20h and not ja_postou_hoje:
+                # Seleciona até 3 ofertas priorizando diversidade de lojas (ML + Magalu + Amazon BR)
+                escolhidas_car = []
+                lojas_vistas = set()
+                for item_c in top_ofertas_com_foto:
+                    loja_c = str((item_c[0] or {}).get("loja", "") or "").strip().lower()
+                    if loja_c and loja_c not in lojas_vistas:
+                        escolhidas_car.append(item_c)
+                        lojas_vistas.add(loja_c)
+                    if len(escolhidas_car) == 3:
+                        break
+                for item_c in top_ofertas_com_foto:
+                    if len(escolhidas_car) >= 3:
+                        break
+                    if item_c not in escolhidas_car:
+                        escolhidas_car.append(item_c)
+
+                slides_paths = gerar_carrossel_radar_dia(
+                    escolhidas_car,
+                    data_label=agora_brt_dt.strftime("%d/%m"),
+                    output_dir=os.path.join(OUTPUT_DIR, "carrossel_radar"),
+                )
+                if len(slides_paths) >= 2:
+                    legenda_car = instagram_publisher.formatar_legenda_carrossel_ig(escolhidas_car)
+                    car_id = instagram_publisher.publicar_carrossel_local_no_ig(
+                        page_id, page_token, slides_paths, legenda_car
+                    )
+                    if car_id:
+                        conn_meta = None
+                        try:
+                            conn_meta = storage_db.conectar_db()
+                            storage_db.inicializar_db(conn_meta)
+                            storage_db.definir_metadado(conn_meta, "ig_carrossel_ultimo_dia", hoje_str)
+                            conn_meta.commit()
+                        except Exception as meta_save_err:
+                            logging.debug(f"Aviso ao gravar trava diária do Carrossel IG: {meta_save_err}")
+                        finally:
+                            if conn_meta is not None:
+                                conn_meta.close()
+    except Exception as car_err:
+        logging.warning(f"⚠️ [IG Carrossel] Falha isolada no Carrossel Light 4:5: {car_err}")
 
     logging.info(f"🎬📱 Finalizado Meta Vertical: {reels_ok}/{max_reels} Reels e {stories_ok}/{max_stories} Stories publicados!")
     return reels_ok, stories_ok

@@ -1187,7 +1187,15 @@ def publicar_reel_editorial_facebook(mp4_path, texto_facebook, url_oferta_coment
                 import instagram_publisher
                 if instagram_publisher.ig_habilitado() and video_id:
                     legenda_ig = f"{sanitizar_texto_sem_urls(texto_facebook)}\n\n🔗 Link na Bio (@gamestore.afiliado) | Telegram: @promosgeektech"
-                    instagram_publisher.espelhar_reel_fb_no_ig(video_id, page_token, legenda_ig, mp4_path=mp4_path)
+                    share_grid = _env_bool("IG_EDITORIAL_REEL_SHARE_TO_FEED", default=False)
+                    instagram_publisher.espelhar_reel_fb_no_ig(
+                        video_id,
+                        page_token,
+                        legenda_ig,
+                        mp4_path=mp4_path,
+                        thumb_offset=1200,
+                        share_to_feed=share_grid,
+                    )
             except Exception as ig_err:
                 logging.warning(f"⚠️ [IG Reel Editorial] Falha isolada: {ig_err}")
             return True

@@ -155,6 +155,9 @@ class TestInstagramPublisher(unittest.TestCase):
         self.assertIn("IG_USER_ID: ${{ secrets.IG_USER_ID }}", conteudo)
         self.assertIn("IG_REELS_ENABLED: 'true'", conteudo)
         self.assertIn("IG_STORIES_ENABLED: 'true'", conteudo)
+        self.assertIn("IG_CAROUSEL_ENABLED: 'true'", conteudo)
+        self.assertIn("IG_EDITORIAL_REEL_SHARE_TO_FEED: 'false'", conteudo)
+        self.assertIn("REEL_LIGHT_ALTERNATION: 'true'", conteudo)
 
     def test_publicar_reel_ig_resumable_envia_binario_e_publica(self):
         import tempfile
@@ -241,6 +244,78 @@ class TestInstagramPublisher(unittest.TestCase):
             )
             self.assertEqual(mid, "ig_reel_retry_ok")
             self.assertEqual(mock_post.call_count, 5)
+
+    def test_reel_envia_thumb_offset_cover_url_e_share_to_feed_false(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            mp4_path = os.path.join(tmp, "reel_ed.mp4")
+            with open(mp4_path, "wb") as f:
+                f.write(b"\x00\x00\x00\x18ftypmp42FAKEVIDEO")
+
+            r_init = MagicMock(status_code=200)
+            r_init.json.return_value = {"id": "179555", "uri": "https://rupload.facebook.com/ig-api-upload/v21.0/179555"}
+            r_up = MagicMock(status_code=200)
+            r_pub = MagicMock(status_code=200)
+            r_pub.json.return_value = {"id": "ig_reel_ed_1"}
+            mock_post = MagicMock(side_effect=[r_init, r_up, r_pub])
+            r_st = MagicMock(status_code=200)
+            r_st.json.return_value = {"status_code": "FINISHED"}
+
+            mid = instagram_publisher.publicar_reel_ig_resumable(
+                ig_user_id="178414000001",
+                page_token="tok_fb",
+                mp4_path=mp4_path,
+                caption="Giro Gamestore editorial",
+                intervalo=0,
+                thumb_offset=1200,
+                share_to_feed=False,
+                http_get=MagicMock(return_value=r_st),
+                http_post=mock_post,
+            )
+            self.assertEqual(mid, "ig_reel_ed_1")
+            init_data = mock_post.call_args_list[0].kwargs.get("data") or {}
+            self.assertEqual(init_data.get("thumb_offset"), "1200")
+            self.assertEqual(init_data.get("share_to_feed"), "false")
+            self.assertNotIn("cover_url", init_data)
+
+    def test_publicar_carrossel_ig_e_legenda_limpa(self):
+        ofertas = [
+            ({"nome_produto": "SSD NVMe 1TB", "loja": "Mercado Livre", "preco_atual": 349.9, "menor_preco_historico": True}, b"x", 489.9, "https://ml.test/1"),
+            ({"nome_produto": "Headset Gamer", "loja": "Magalu", "preco_atual": 289.9, "menor_preco_historico": False}, b"x", 369.9, "https://magalu.test/2"),
+            ({"nome_produto": "DualSense PS5", "loja": "Amazon Brasil", "preco_atual": 369.0, "menor_preco_historico": True}, b"x", 459.0, "https://amz.test/3"),
+        ]
+        legenda = instagram_publisher.formatar_legenda_carrossel_ig(ofertas)
+        self.assertNotIn("https://", legenda)
+        self.assertIn("RADAR 180D", legenda)
+        self.assertIn("Link na Bio", legenda)
+        self.assertIn("@promosgeektech", legenda)
+
+        r_c1 = MagicMock(status_code=200)
+        r_c1.json.return_value = {"id": "child_1"}
+        r_c2 = MagicMock(status_code=200)
+        r_c2.json.return_value = {"id": "child_2"}
+        r_par = MagicMock(status_code=200)
+        r_par.json.return_value = {"id": "parent_car_1"}
+        r_pub = MagicMock(status_code=200)
+        r_pub.json.return_value = {"id": "ig_car_published_1"}
+        mock_post = MagicMock(side_effect=[r_c1, r_c2, r_par, r_pub])
+
+        r_ok = MagicMock(status_code=200)
+        r_ok.json.return_value = {"status_code": "FINISHED"}
+
+        cid = instagram_publisher.publicar_carrossel_ig(
+            ig_user_id="178414000001",
+            page_token="tok_fb",
+            image_urls=["https://cdn.meta/s1.jpg", "https://cdn.meta/s2.jpg"],
+            caption=legenda,
+            intervalo=0,
+            http_get=MagicMock(return_value=r_ok),
+            http_post=mock_post,
+        )
+        self.assertEqual(cid, "ig_car_published_1")
+        parent_data = mock_post.call_args_list[2].kwargs.get("data") or {}
+        self.assertEqual(parent_data.get("media_type"), "CAROUSEL")
+        self.assertEqual(parent_data.get("children"), "child_1,child_2")
 
 
 if __name__ == "__main__":

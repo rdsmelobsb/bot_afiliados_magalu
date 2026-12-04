@@ -99,6 +99,9 @@ jobs:
           IG_REELS_ENABLED: 'true'
           IG_STORIES_ENABLED: 'true'
           IG_FEED_OFERTAS_ENABLED: 'false'
+          IG_CAROUSEL_ENABLED: 'true'
+          IG_EDITORIAL_REEL_SHARE_TO_FEED: 'false'
+          REEL_LIGHT_ALTERNATION: 'true'
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           AMAZON_ENABLED: 'true'
           AMAZON_ASSOCIATE_TAG: ${{ secrets.AMAZON_ASSOCIATE_TAG }}

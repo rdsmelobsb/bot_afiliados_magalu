@@ -118,7 +118,7 @@ def _video_tem_audio(video_path):
 def preparar_broll_fundo_mp4(broll_path, duracao_segundos, arquivo_saida):
     """
     Normaliza um B-Roll do Google Flow em loop contínuo cortado na duração exata:
-    1080x1920, 30fps, yuv420p, com scrim escuro (black@0.60) para legibilidade máxima.
+    1080x1920, 30fps, yuv420p, com scrim equilibrado (black@0.28) para preservar cor e textura.
     """
     if not broll_path or not os.path.exists(broll_path):
         return None
@@ -131,7 +131,7 @@ def preparar_broll_fundo_mp4(broll_path, duracao_segundos, arquivo_saida):
     vf = (
         "scale=1080:1920:force_original_aspect_ratio=increase,"
         "crop=1080:1920,fps=30,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=black@0.60:t=fill,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=black@0.28:t=fill,"
         "format=yuv420p"
     )
     cmd = [
@@ -331,45 +331,173 @@ def _centralizar_texto(draw, y, texto, fonte, cor, largura=WIDTH):
     return x, y, tw, th
 
 
-def _resolver_tema_loja(oportunidade):
-    """Resolve paleta, cores RGB/Hex e rótulo oficial da loja para Cards Pillow e Reels HyperFrames."""
+def escolher_variante_visual_rodada(agora=None, indice=0):
+    """
+    Alterna determinística e equilibradamente entre 'light' (Off-White Studio) e 'dark' (Vibrant Store)
+    para evitar sequência monocromática no Grid do Instagram.
+    Regra: 10h BRT -> 'light' (respiro claro no topo do dia); 15h/20h -> 'dark' (vibrante por loja),
+    pois às 15h entra foto editorial e às 20h entra o Carrossel Light 4:5.
+    """
+    if not _env_bool_media("REEL_LIGHT_ALTERNATION", default=True):
+        return "dark"
+    from datetime import datetime, timedelta, timezone
+    tz_brt = timezone(timedelta(hours=-3))
+    dt = agora if isinstance(agora, datetime) else datetime.now(tz_brt)
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(tz_brt)
+    hora = dt.hour
+    if 8 <= hora <= 12:
+        return "light" if (int(indice) % 2 == 0) else "dark"
+    if 13 <= hora <= 17:
+        return "dark" if (int(indice) % 2 == 0) else "light"
+    return "dark" if (int(indice) % 2 == 0) else "light"
+
+
+def _resolver_tema_loja(oportunidade, variante=None):
+    """Resolve paleta multi-superfície (Vibrant Dark por loja, Emerald 180D ou Light Editorial) para Cards e Reels."""
     url_af = str((oportunidade or {}).get("url_afiliado", "") or "").lower()
     sku = str((oportunidade or {}).get("sku_selecionado") or (oportunidade or {}).get("sku") or "").upper()
     loja_raw = str((oportunidade or {}).get("loja", "") or "").strip()
     loja_l = loja_raw.lower()
+    is_min_hist = bool((oportunidade or {}).get("menor_preco_historico"))
+    is_light = str(variante or "").strip().lower() == "light"
 
     if "amazon" in loja_l or "amazon.com" in url_af or sku.startswith("AMZ_"):
-        return {
+        base = {
             "loja": "Amazon Brasil",
             "label": "AMAZON BRASIL",
             "accent_hex": "#FF9900",
             "accent_rgb": (255, 153, 0),
+            "price_light_hex": "#B45309",
+            "price_light_rgb": (180, 83, 9),
             "store_bg_hex": "#FF9900",
             "store_bg_rgb": (255, 153, 0),
             "store_fg_hex": "#0A0B0E",
             "store_fg_rgb": (10, 11, 14),
+            "bg_top_hex": "#1E1612",
+            "bg_bot_hex": "#382212",
+            "bg_top_rgb": (30, 22, 18),
+            "bg_bot_rgb": (56, 34, 18),
+            "glow_rgb": (255, 153, 0),
+            "scrim_rgba_mid": "rgba(30, 22, 18, 0.42)",
+            "scrim_rgba_edge": "rgba(18, 13, 10, 0.72)",
+            "surface_dark_hex": "#241B16",
+            "surface_dark_rgb": (36, 27, 22),
+            "savings_bg_dark": (54, 34, 16),
         }
-    if "mercado" in loja_l or "mercadolivre" in url_af or sku.startswith("ML_"):
-        return {
+    elif "mercado" in loja_l or "mercadolivre" in url_af or sku.startswith("ML_"):
+        base = {
             "loja": "Mercado Livre",
             "label": "MERCADO LIVRE",
-            "accent_hex": "#D9FF00",
-            "accent_rgb": (217, 255, 0),
+            "accent_hex": "#FFE600",
+            "accent_rgb": (255, 230, 0),
+            "price_light_hex": "#0F296B",
+            "price_light_rgb": (15, 41, 107),
             "store_bg_hex": "#FFE600",
             "store_bg_rgb": (255, 230, 0),
             "store_fg_hex": "#0A0B0E",
             "store_fg_rgb": (10, 11, 14),
+            "bg_top_hex": "#0E1A38",
+            "bg_bot_hex": "#182D5C",
+            "bg_top_rgb": (14, 26, 56),
+            "bg_bot_rgb": (24, 45, 92),
+            "glow_rgb": (255, 230, 0),
+            "scrim_rgba_mid": "rgba(14, 26, 56, 0.44)",
+            "scrim_rgba_edge": "rgba(9, 17, 38, 0.74)",
+            "surface_dark_hex": "#152347",
+            "surface_dark_rgb": (21, 35, 71),
+            "savings_bg_dark": (36, 44, 24),
         }
-    return {
-        "loja": "Magalu",
-        "label": "MAGALU OFICIAL",
-        "accent_hex": "#38BDF8",
-        "accent_rgb": (56, 189, 248),
-        "store_bg_hex": "#0086FF",
-        "store_bg_rgb": (0, 134, 255),
-        "store_fg_hex": "#FFFFFF",
-        "store_fg_rgb": (255, 255, 255),
-    }
+    else:
+        base = {
+            "loja": "Magalu",
+            "label": "MAGALU OFICIAL",
+            "accent_hex": "#38BDF8",
+            "accent_rgb": (56, 189, 248),
+            "price_light_hex": "#0052CC",
+            "price_light_rgb": (0, 82, 204),
+            "store_bg_hex": "#0086FF",
+            "store_bg_rgb": (0, 134, 255),
+            "store_fg_hex": "#FFFFFF",
+            "store_fg_rgb": (255, 255, 255),
+            "bg_top_hex": "#07214C",
+            "bg_bot_hex": "#0B3A82",
+            "bg_top_rgb": (7, 33, 76),
+            "bg_bot_rgb": (11, 58, 130),
+            "glow_rgb": (56, 189, 248),
+            "scrim_rgba_mid": "rgba(7, 33, 76, 0.42)",
+            "scrim_rgba_edge": "rgba(5, 20, 48, 0.72)",
+            "surface_dark_hex": "#0D2B5E",
+            "surface_dark_rgb": (13, 43, 94),
+            "savings_bg_dark": (14, 48, 86),
+        }
+
+    if is_min_hist and not is_light:
+        base.update({
+            "accent_hex": "#D9FF00",
+            "accent_rgb": (217, 255, 0),
+            "bg_top_hex": "#071F18",
+            "bg_bot_hex": "#0F3D30",
+            "bg_top_rgb": (7, 31, 24),
+            "bg_bot_rgb": (15, 61, 48),
+            "glow_rgb": (16, 185, 129),
+            "scrim_rgba_mid": "rgba(7, 31, 24, 0.42)",
+            "scrim_rgba_edge": "rgba(5, 20, 16, 0.72)",
+            "surface_dark_hex": "#0E2D24",
+            "surface_dark_rgb": (14, 45, 36),
+            "savings_bg_dark": (16, 56, 40),
+        })
+
+    base["is_light"] = is_light
+    if is_light:
+        base.update({
+            "bg_top_hex": "#F4F6FA",
+            "bg_bot_hex": "#E6ECF5",
+            "bg_top_rgb": (244, 246, 250),
+            "bg_bot_rgb": (230, 236, 245),
+            "surface_hex": "#FFFFFF",
+            "surface_rgb": (255, 255, 255),
+            "text_hex": "#0B0E14",
+            "text_rgb": (11, 14, 20),
+            "muted_hex": "#475569",
+            "muted_rgb": (71, 85, 105),
+            "border_hex": "#CBD5E1",
+            "border_rgb": (203, 213, 225),
+            "grid_rgb": (222, 229, 240),
+            "price_hex": "#047857" if is_min_hist else base["price_light_hex"],
+            "price_rgb": (4, 120, 87) if is_min_hist else base["price_light_rgb"],
+            "cta_bg_hex": "#0B0E14",
+            "cta_bg_rgb": (11, 14, 20),
+            "cta_fg_hex": "#FFFFFF",
+            "cta_fg_rgb": (255, 255, 255),
+            "savings_bg_rgb": (220, 252, 231) if is_min_hist else (239, 246, 255),
+            "savings_fg_rgb": (4, 120, 87) if is_min_hist else base["price_light_rgb"],
+        })
+    else:
+        base.update({
+            "surface_hex": base["surface_dark_hex"],
+            "surface_rgb": base["surface_dark_rgb"],
+            "text_hex": "#F5F7FA",
+            "text_rgb": (245, 247, 250),
+            "muted_hex": "#B6C2D4",
+            "muted_rgb": (182, 194, 212),
+            "border_hex": "rgba(255, 255, 255, 0.16)",
+            "border_rgb": (62, 74, 96),
+            "grid_rgb": (
+                min(255, base["bg_top_rgb"][0] + 14),
+                min(255, base["bg_top_rgb"][1] + 16),
+                min(255, base["bg_top_rgb"][2] + 22),
+            ),
+            "price_hex": base["accent_hex"],
+            "price_rgb": base["accent_rgb"],
+            "cta_bg_hex": "#FFFFFF",
+            "cta_bg_rgb": (255, 255, 255),
+            "cta_fg_hex": "#0A0B0E",
+            "cta_fg_rgb": (10, 11, 14),
+            "savings_bg_rgb": base["savings_bg_dark"],
+            "savings_fg_rgb": base["accent_rgb"],
+        })
+    return base
 
 
 def gerar_card_vertical_9x16(
@@ -378,15 +506,16 @@ def gerar_card_vertical_9x16(
     preco_antigo=None,
     modo="reel",
     arquivo_saida=None,
+    variante=None,
 ):
     """
-    Gera um criativo vertical 9:16 (1080x1920) com estética Impeccable Tech Editorial:
-      - Zona segura calibrada para UI do Facebook Stories/Reels (topo >= 225px, rodapé >= 210px)
-      - Fundo obsidian (#0A0B0E) com micro-grade arquitetônica e faixa de acento
-      - Cabeçalho GAMESTORE // RADAR + tag MENOR PREÇO 30D / OFERTA VERIFICADA
+    Gera um criativo vertical 9:16 (1080x1920) com estética Impeccable Multi-Superfície:
+      - Zona segura calibrada para UI do Facebook/Instagram Stories & Reels
+      - Suporta variante 'dark' (gradiente cromático por loja + glow) e 'light' (Off-White Studio #F4F6FA)
+      - Cabeçalho GAMESTORE // RADAR + tag MENOR PREÇO 180D / OFERTA VERIFICADA
       - Palco branco de estúdio com foto do produto + carimbo -XX% OFF e selo da loja integrados
-      - Painel de preço (#13161D) com De/Por + tag ECONOMIZE R$ ...
-      - Barra de CTA branca de alto contraste sem estouro de texto
+      - Painel de preço com De/Por + tag ECONOMIZE R$ ...
+      - Barra de CTA de alto contraste sem estouro de texto
     """
     if not PILLOW_OK:
         logging.warning("Pillow não disponível para gerar card vertical.")
@@ -400,39 +529,46 @@ def gerar_card_vertical_9x16(
     titulo = (copy.get("titulo") or oportunidade.get("nome_produto") or "Super Oferta!").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    tema_loja = _resolver_tema_loja(oportunidade)
-    is_ml = tema_loja["loja"] == "Mercado Livre"
+    tema_loja = _resolver_tema_loja(oportunidade, variante=variante)
+    is_light = tema_loja["is_light"]
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
 
-    # Paleta Impeccable Tech Editorial
-    cor_bg = (10, 11, 14)          # #0A0B0E
-    cor_grid = (20, 22, 28)        # micro-grade sutil
-    cor_surface = (19, 22, 29)     # #13161D
-    cor_border = (42, 46, 58)      # hairline
-    cor_text = (245, 247, 250)     # #F5F7FA
-    cor_muted = (154, 163, 178)    # #9AA3B2
+    cor_grid = tema_loja["grid_rgb"]
+    cor_surface = tema_loja["surface_rgb"]
+    cor_border = tema_loja["border_rgb"]
+    cor_text = tema_loja["text_rgb"]
+    cor_muted = tema_loja["muted_rgb"]
     cor_accent = tema_loja["accent_rgb"]
-    cor_danger = (255, 59, 48)     # #FF3B30
+    cor_price = tema_loja["price_rgb"]
+    cor_danger = (239, 68, 68) if is_light else (255, 59, 48)
     cor_store_bg = tema_loja["store_bg_rgb"]
     cor_store_fg = tema_loja["store_fg_rgb"]
 
-    # 1. Fundo obsidian + micro-grade arquitetônica + faixa superior de acento
-    canvas = Image.new("RGB", (WIDTH, HEIGHT), cor_bg)
+    # 1. Fundo em gradiente cromático da loja (ou Off-White Light Studio) + halo radial + micro-grade
+    canvas = _desenhar_gradiente_vertical(WIDTH, HEIGHT, tema_loja["bg_top_rgb"], tema_loja["bg_bot_rgb"])
+    if not is_light:
+        glow = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        dg = ImageDraw.Draw(glow)
+        gr, gg, gb = tema_loja["glow_rgb"]
+        for rad, alp in ((540, 26), (360, 34), (200, 42)):
+            dg.ellipse([WIDTH // 2 - rad, 240 - rad // 2, WIDTH // 2 + rad, 240 + rad + 180], fill=(gr, gg, gb, alp))
+        canvas = Image.alpha_composite(canvas.convert("RGBA"), glow).convert("RGB")
+
     draw = ImageDraw.Draw(canvas)
     for gx in range(0, WIDTH, 54):
         draw.line([(gx, 0), (gx, HEIGHT)], fill=cor_grid, width=1)
     for gy in range(0, HEIGHT, 54):
         draw.line([(0, gy), (WIDTH, gy)], fill=cor_grid, width=1)
-    draw.rectangle([0, 0, WIDTH, 10], fill=cor_accent)
+    draw.rectangle([0, 0, WIDTH, 14], fill=cor_store_bg if is_light else cor_accent)
 
     pad_x = 76
     inner_w = WIDTH - (pad_x * 2)  # 928px
 
-    # 2. Masthead editorial abaixo da zona segura do Facebook Stories (y=225)
-    y_head = 225
+    # 2. Masthead editorial abaixo da zona segura do Reels/Stories e do crop 3:4 do Grid IG (y=264)
+    y_head = 264
     f_brand = _carregar_fonte(34, bold=True)
     f_tag = _carregar_fonte(24, bold=True)
-    draw.rounded_rectangle([pad_x, y_head + 10, pad_x + 14, y_head + 24], radius=3, fill=cor_accent)
+    draw.rounded_rectangle([pad_x, y_head + 10, pad_x + 14, y_head + 24], radius=3, fill=cor_price if is_light else cor_accent)
     draw.text((pad_x + 28, y_head), "GAMESTORE // RADAR", font=f_brand, fill=cor_text)
 
     tag_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
@@ -442,19 +578,26 @@ def gerar_card_vertical_9x16(
     tx_tag = WIDTH - pad_x - tw_tag
     draw.rounded_rectangle(
         [tx_tag, y_head - 4, WIDTH - pad_x, y_head - 4 + th_tag],
-        radius=8, fill=cor_surface, outline=cor_border, width=2,
+        radius=8, fill=cor_surface, outline=cor_price if is_light else cor_border, width=2,
     )
-    draw.text((tx_tag + 18, y_head + 6), tag_txt, font=f_tag, fill=cor_accent)
+    draw.text((tx_tag + 18, y_head + 6), tag_txt, font=f_tag, fill=cor_price if is_light else cor_accent)
     draw.line([(pad_x, y_head + 60), (WIDTH - pad_x, y_head + 60)], fill=cor_border, width=2)
 
-    # 3. Palco branco de estúdio para foto do produto + selos integrados
+    # 3. Palco branco de estúdio para foto do produto + selos integrados (calibrado para crop 3:4)
     box_x = pad_x
-    box_y = y_head + 86  # 311px
+    box_y = y_head + 82  # 346px
     box_w = inner_w      # 928px
-    box_h = 660
+    box_h = 610
 
-    draw.rounded_rectangle([box_x + 8, box_y + 12, box_x + box_w + 8, box_y + box_h + 12], radius=28, fill=(4, 5, 8))
-    draw.rounded_rectangle([box_x, box_y, box_x + box_w, box_y + box_h], radius=28, fill=(255, 255, 255))
+    sombra_cor = (203, 213, 225) if is_light else (4, 5, 8)
+    draw.rounded_rectangle([box_x + 8, box_y + 12, box_x + box_w + 8, box_y + box_h + 12], radius=28, fill=sombra_cor)
+    draw.rounded_rectangle(
+        [box_x, box_y, box_x + box_w, box_y + box_h],
+        radius=28,
+        fill=(255, 255, 255),
+        outline=cor_border if is_light else None,
+        width=2 if is_light else 0,
+    )
 
     if img_bytes:
         try:
@@ -534,20 +677,26 @@ def gerar_card_vertical_9x16(
         eh = 44
         ex = WIDTH - pad_x - 34 - ew
         ey = panel_y + 24
-        draw.rounded_rectangle([ex, ey, ex + ew, ey + eh], radius=8, fill=(24, 34, 24) if is_ml else (16, 36, 52), outline=cor_accent, width=2)
-        draw.text((ex + 16, ey + 8), txt_sav, font=f_sav, fill=cor_accent)
+        draw.rounded_rectangle(
+            [ex, ey, ex + ew, ey + eh],
+            radius=8,
+            fill=tema_loja["savings_bg_rgb"],
+            outline=tema_loja["savings_fg_rgb"],
+            width=2,
+        )
+        draw.text((ex + 16, ey + 8), txt_sav, font=f_sav, fill=tema_loja["savings_fg_rgb"])
 
     f_price = _carregar_fonte(102, bold=True)
     txt_price = f"R$ {preco_atual:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    draw.text((inner_px, panel_y + 88), txt_price, font=f_price, fill=cor_accent)
+    draw.text((inner_px, panel_y + 88), txt_price, font=f_price, fill=cor_price)
 
-    # 6. Botão CTA branco de alto contraste (com ajuste de fonte para nunca estourar a borda)
+    # 6. Botão CTA de alto contraste (escuro no tema Light, branco no tema Dark)
     cta_txt = "LINK NA BIO OU 1º COMENTÁRIO" if modo == "reel" else "TELEGRAM: @PROMOSGEEKTECH"
     cta_y = panel_y + panel_h + 30
     cta_h = 98
-    draw.rounded_rectangle([pad_x, cta_y, WIDTH - pad_x, cta_y + cta_h], radius=20, fill=(255, 255, 255))
+    draw.rounded_rectangle([pad_x, cta_y, WIDTH - pad_x, cta_y + cta_h], radius=20, fill=tema_loja["cta_bg_rgb"])
     f_cta = _carregar_fonte(33 if modo == "reel" else 38, bold=True)
-    _centralizar_texto(draw, cta_y + 28 if modo == "reel" else cta_y + 26, cta_txt, f_cta, (10, 11, 14))
+    _centralizar_texto(draw, cta_y + 28 if modo == "reel" else cta_y + 26, cta_txt, f_cta, tema_loja["cta_fg_rgb"])
 
     # Rodapé editorial
     f_foot = _carregar_fonte(24, bold=True)
@@ -739,8 +888,8 @@ def gerar_video_reel_mp4(
         filter_complex = (
             f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
             f"crop=1080:1920,fps={fps},"
-            f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.60:t=fill[bg];"
-            f"[1:v]scale=1080:1920,fade=t=in:st=0:d=0.4[fg];"
+            f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.28:t=fill[bg];"
+            f"[1:v]scale=1080:1920[fg];"
             f"[bg][fg]overlay=0:0:shortest=1,format=yuv420p[v]"
         )
         cmd = [
@@ -759,12 +908,12 @@ def gerar_video_reel_mp4(
             arquivo_saida,
         ]
     else:
-        # Zoom suave de 1.00x até ~1.08x centralizado + fade in de 0.4s (suporta 9:16 1080x1920)
+        # Zoom suave de 1.00x até ~1.08x centralizado sem fade-in preto (frame 0 já nasce 100% visível!)
         vf = (
             f"scale=1080:1920,"
             f"zoompan=z='min(zoom+0.00028,1.08)':d={total_frames}:"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},"
-            f"fade=t=in:st=0:d=0.4,format=yuv420p"
+            f"format=yuv420p"
         )
         cmd = [
             ffmpeg_bin,
@@ -800,11 +949,13 @@ def gerar_video_reel_hyperframes(
     preco_antigo=None,
     audio_path=None,
     arquivo_saida=None,
+    variante=None,
 ):
     """
     Gera um Reel MP4 1080x1920 com motion graphics GSAP determinísticos via HeyGen HyperFrames
     (100% gratuito/open-source) sincronizado com a locução PT-BR da Thalita.
-    Retorna None caso o HyperFrames não esteja disponível para acionar fallback Pillow+ffmpeg.
+    Suporta variante 'dark' (gradiente cromático da loja + B-Roll tintado) e 'light' (Off-White Studio #F4F6FA).
+    Invariante de capa: frame 0 (t=0.0s) já renderiza produto, selos, título e preço visíveis (zero tela preta).
     """
     hf_bin = shutil.which("hyperframes") or shutil.which("hyperframes.cmd")
     npx_bin = shutil.which("npx") or shutil.which("npx.cmd")
@@ -846,7 +997,7 @@ def gerar_video_reel_hyperframes(
         except Exception as e:
             logging.warning(f"Erro ao preparar áudio para HyperFrames: {e}")
 
-    # 3. Dados dinâmicos da oferta
+    # 3. Dados dinâmicos da oferta + Tema multi-superfície
     copy = oportunidade.get("copy_venda", {})
     titulo_raw = (copy.get("titulo") or oportunidade.get("nome_produto") or "Super Oferta!").strip()
     if len(titulo_raw) > 78:
@@ -855,12 +1006,38 @@ def gerar_video_reel_hyperframes(
 
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
     desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    tema_loja = _resolver_tema_loja(oportunidade)
+    tema_loja = _resolver_tema_loja(oportunidade, variante=variante)
+    is_light = tema_loja["is_light"]
 
     store_label = tema_loja["label"]
     store_bg = tema_loja["store_bg_hex"]
     store_fg = tema_loja["store_fg_hex"]
-    accent_color = tema_loja["accent_hex"]
+    accent_color = tema_loja["price_hex"] if is_light else tema_loja["accent_hex"]
+    top_stripe_color = tema_loja["store_bg_hex"] if is_light else tema_loja["accent_hex"]
+    bg_gradient_css = f"linear-gradient(168deg, {tema_loja['bg_top_hex']} 0%, {tema_loja['bg_bot_hex']} 100%)"
+    gr, gg, gb = tema_loja["glow_rgb"]
+    glow_bg_css = (
+        f"radial-gradient(ellipse 75% 45% at 50% 24%, rgba({gr},{gg},{gb},0.14) 0%, transparent 72%)"
+        if is_light
+        else f"radial-gradient(ellipse 80% 48% at 50% 22%, rgba({gr},{gg},{gb},0.34) 0%, transparent 72%)"
+    )
+    grid_line_css = "rgba(15, 23, 42, 0.045)" if is_light else "rgba(255, 255, 255, 0.045)"
+    status_bg_css = "#FFFFFF" if is_light else "rgba(255, 255, 255, 0.08)"
+    stage_shadow_css = "0 24px 52px rgba(15, 23, 42, 0.12)" if is_light else "0 32px 64px rgba(0, 0, 0, 0.45)"
+    stage_border_css = "2px solid #CBD5E1" if is_light else f"2px solid rgba({gr},{gg},{gb},0.32)"
+    savings_bg_css = (
+        f"rgb{tema_loja['savings_bg_rgb']}"
+        if is_light
+        else f"rgba({gr},{gg},{gb},0.16)"
+    )
+    savings_border_css = (
+        accent_color
+        if is_light
+        else f"rgba({gr},{gg},{gb},0.48)"
+    )
+    cta_bg_css = tema_loja["cta_bg_hex"]
+    cta_fg_css = tema_loja["cta_fg_hex"]
+    cta_shine_css = "rgba(255, 255, 255, 0.18)" if is_light else "rgba(10, 11, 14, 0.14)"
 
     preco_novo_str = f"R$ {preco_atual:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     bloco_preco_antigo = ""
@@ -889,7 +1066,7 @@ def gerar_video_reel_hyperframes(
         else ""
     )
 
-    # 4. Escreve hyperframes.json e index.html (template Impeccable 1080x1920 sem sobreposição)
+    # 4. Escreve hyperframes.json e index.html (template Multi-Superfície 1080x1920 com Frame 0 visível)
     with open(os.path.join(job_dir, "hyperframes.json"), "w", encoding="utf-8") as f_cfg:
         json.dump(
             {
@@ -903,7 +1080,7 @@ def gerar_video_reel_hyperframes(
 
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
     header_alert_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
-    broll_selecionado = selecionar_broll_fundo()
+    broll_selecionado = None if is_light else selecionar_broll_fundo()
     broll_pronto = None
     if broll_selecionado:
         broll_pronto = preparar_broll_fundo_mp4(
@@ -936,12 +1113,13 @@ def gerar_video_reel_hyperframes(
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
     <style>
       :root {{
-        --bg: #0A0B0E;
-        --surface: #13161D;
-        --border: rgba(255, 255, 255, 0.10);
-        --text: #F5F7FA;
-        --muted: #9AA3B2;
+        --bg: {tema_loja['bg_top_hex']};
+        --surface: {tema_loja['surface_hex']};
+        --border: {tema_loja['border_hex']};
+        --text: {tema_loja['text_hex']};
+        --muted: {tema_loja['muted_hex']};
         --accent: {accent_color};
+        --top-stripe: {top_stripe_color};
         --danger: #FF3B30;
         --store-bg: {store_bg};
         --store-fg: {store_fg};
@@ -956,14 +1134,17 @@ def gerar_video_reel_hyperframes(
       }}
       #root {{
         position: relative; width: 1080px; height: 1920px; overflow: hidden;
-        background: var(--bg);
+        background: {bg_gradient_css};
       }}
-      /* Micro-grade arquitetônica sutil (estética Tech Editorial) */
+      #bg-glow {{
+        position: absolute; inset: 0; pointer-events: none; z-index: 1;
+        background: {glow_bg_css};
+      }}
       #bg-grid {{
-        position: absolute; inset: 0; pointer-events: none;
+        position: absolute; inset: 0; pointer-events: none; z-index: 1;
         background-image:
-          linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+          linear-gradient(to right, {grid_line_css} 1px, transparent 1px),
+          linear-gradient(to bottom, {grid_line_css} 1px, transparent 1px);
         background-size: 54px 54px;
         mask-image: radial-gradient(ellipse 85% 75% at 50% 42%, #000 35%, transparent 100%);
       }}
@@ -973,21 +1154,19 @@ def gerar_video_reel_hyperframes(
       }}
       #broll-scrim {{
         position: absolute; inset: 0; pointer-events: none; z-index: 1;
-        background: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(10, 11, 14, 0.55) 0%, rgba(10, 11, 14, 0.78) 100%);
+        background: radial-gradient(ellipse 90% 80% at 50% 42%, {tema_loja['scrim_rgba_mid']} 0%, {tema_loja['scrim_rgba_edge']} 100%);
       }}
-      /* Faixa superior limpa da marca */
       #top-accent {{
-        position: absolute; top: 0; left: 0; width: 1080px; height: 10px;
-        background: var(--accent); z-index: 5;
+        position: absolute; top: 0; left: 0; width: 1080px; height: 14px;
+        background: var(--top-stripe); z-index: 5;
       }}
-      /* Invariante HyperFrames: class="clip" apenas no container raiz #stage */
+      /* Invariante HyperFrames: class="clip" apenas no container raiz #stage (calibrado para crop 3:4 y=240..1680) */
       #stage {{
         position: absolute; inset: 0; width: 1080px; height: 1920px;
         display: flex; flex-direction: column; align-items: center;
-        padding: 152px 76px 210px 76px;
+        padding: 256px 76px 248px 76px;
         z-index: 2;
       }}
-      /* 1. Cabeçalho editorial (Masthead) */
       #masthead {{
         width: 100%;
         display: flex; align-items: center; justify-content: space-between;
@@ -1009,29 +1188,28 @@ def gerar_video_reel_hyperframes(
       #status-tag {{
         display: inline-flex; align-items: center; gap: 10px;
         padding: 10px 22px; border-radius: 8px;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid var(--border);
+        background: {status_bg_css};
+        border: 1.5px solid var(--border);
         color: var(--accent);
         font-size: 24px; font-weight: 800; letter-spacing: 0.06em;
         text-transform: uppercase;
       }}
-      /* 2. Palco de estúdio do produto (com selos integrados) */
       #product-stage {{
         position: relative;
-        margin-top: 34px;
-        width: 100%; height: 690px;
+        margin-top: 26px;
+        width: 100%; height: 610px;
         background: #FFFFFF;
         border-radius: 28px;
+        border: {stage_border_css};
         padding: 52px;
         display: flex; align-items: center; justify-content: center;
         overflow: hidden;
-        box-shadow: 0 32px 64px rgba(0, 0, 0, 0.55);
+        box-shadow: {stage_shadow_css};
       }}
       #product-img {{
         max-width: 92%; max-height: 92%; object-fit: contain;
         transform-origin: center center;
       }}
-      /* Selo da loja integrado ao palco (canto inferior esquerdo) */
       #badge-store {{
         position: absolute; left: 28px; bottom: 28px;
         padding: 12px 24px; border-radius: 10px;
@@ -1039,9 +1217,8 @@ def gerar_video_reel_hyperframes(
         font-family: "Barlow Condensed", sans-serif;
         font-size: 32px; font-weight: 900; letter-spacing: 0.05em;
         text-transform: uppercase;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.20);
       }}
-      /* Carimbo editorial de desconto (canto superior direito) */
       #badge-off {{
         position: absolute; right: 28px; top: 28px;
         background: var(--danger); color: #FFFFFF;
@@ -1058,7 +1235,6 @@ def gerar_video_reel_hyperframes(
         font-family: "Barlow Condensed", sans-serif;
         font-size: 30px; font-weight: 800; letter-spacing: 0.04em;
       }}
-      /* 3. Título do produto (tipografia limpa, sem competir com o preço) */
       #title {{
         margin-top: 38px; width: 100%;
         text-align: left; color: var(--text);
@@ -1067,12 +1243,11 @@ def gerar_video_reel_hyperframes(
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
         overflow: hidden;
       }}
-      /* 4. Momento Focal: Bloco de Preço + Economia Real */
       #price-panel {{
         margin-top: 30px; width: 100%;
         padding: 30px 36px; border-radius: 24px;
         background: var(--surface);
-        border: 1px solid var(--border);
+        border: 1.5px solid var(--border);
         display: flex; flex-direction: column; gap: 8px;
       }}
       #price-top-row {{
@@ -1092,8 +1267,8 @@ def gerar_video_reel_hyperframes(
       }}
       #savings-pill {{
         padding: 8px 18px; border-radius: 8px;
-        background: rgba(217, 255, 0, 0.12);
-        border: 1px solid rgba(217, 255, 0, 0.35);
+        background: {savings_bg_css};
+        border: 1.5px solid {savings_border_css};
         color: var(--accent);
         font-size: 24px; font-weight: 800; letter-spacing: 0.03em;
         font-variant-numeric: tabular-nums;
@@ -1105,13 +1280,12 @@ def gerar_video_reel_hyperframes(
         color: var(--accent);
         font-variant-numeric: tabular-nums;
       }}
-      /* 5. Barra de Ação (CTA) de alto contraste */
       #cta-wrap {{
         margin-top: 32px; position: relative; width: 100%; height: 104px;
-        border-radius: 20px; background: #FFFFFF; color: #0A0B0E;
+        border-radius: 20px; background: {cta_bg_css}; color: {cta_fg_css};
         display: flex; align-items: center; justify-content: center; gap: 16px;
         overflow: hidden;
-        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 18px 36px rgba(0, 0, 0, 0.25);
       }}
       #cta-text {{
         font-family: "Barlow Condensed", sans-serif;
@@ -1123,12 +1297,12 @@ def gerar_video_reel_hyperframes(
       }}
       #cta-shine {{
         position: absolute; top: 0; left: -260px; width: 180px; height: 100%;
-        background: linear-gradient(90deg, transparent, rgba(10, 11, 14, 0.14), transparent);
+        background: linear-gradient(90deg, transparent, {cta_shine_css}, transparent);
         transform: skewX(-22deg);
       }}
       #cta-progress-track {{
         position: absolute; left: 0; bottom: 0; width: 100%; height: 7px;
-        background: rgba(10, 11, 14, 0.12);
+        background: rgba(128, 128, 128, 0.18);
       }}
       #cta-progress-bar {{
         width: 100%; height: 100%; background: var(--danger);
@@ -1145,8 +1319,9 @@ def gerar_video_reel_hyperframes(
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{duracao_total}" data-width="1080" data-height="1920">
       <div id="top-accent"></div>
-      <div id="bg-grid"></div>
       {broll_html}
+      <div id="bg-glow"></div>
+      <div id="bg-grid"></div>
       <div id="stage" class="clip" data-start="0" data-duration="{duracao_total}" data-track-index="0">
         <header id="masthead">
           <div id="brand-lockup">
@@ -1188,42 +1363,27 @@ def gerar_video_reel_hyperframes(
     </div>
     <script>
       const tl = gsap.timeline({{ paused: true }});
-      /* 0.0s - 0.6s: Hook imediato (palco do produto via clip-path + masthead) */
-      tl.fromTo("#masthead", {{ opacity: 0, y: -18 }}, {{ opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }}, 0.0);
-      tl.fromTo(
-        "#product-stage",
-        {{ clipPath: "inset(8% 0% 8% 0% round 28px)", opacity: 0, y: 24 }},
-        {{ clipPath: "inset(0% 0% 0% 0% round 28px)", opacity: 1, y: 0, duration: 0.55, ease: "power4.out" }},
-        0.05
-      );
+      /* Frame 0 já nasce 100% legível e colorido (zero opacity:0 em t=0 -> thumb-stop imediato!) */
+      tl.fromTo("#masthead", {{ y: -8 }}, {{ y: 0, duration: 0.35, ease: "power3.out" }}, 0.0);
+      tl.fromTo("#product-stage", {{ scale: 0.96 }}, {{ scale: 1.0, duration: 0.45, ease: "power3.out" }}, 0.0);
       if (document.querySelector("#product-img")) {{
-        tl.fromTo("#product-img", {{ scale: 0.94 }}, {{ scale: 1.06, duration: {max(duracao_total - 0.3, 5.0)}, ease: "none" }}, 0.25);
+        tl.fromTo("#product-img", {{ scale: 0.96 }}, {{ scale: 1.07, duration: {max(duracao_total - 0.2, 5.0)}, ease: "none" }}, 0.0);
       }}
-      tl.fromTo("#badge-store", {{ opacity: 0, y: 16 }}, {{ opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }}, 0.35);
       if (document.querySelector("#badge-off")) {{
-        tl.fromTo("#badge-off", {{ opacity: 0, scale: 1.25 }}, {{ opacity: 1, scale: 1, duration: 0.4, ease: "power4.out" }}, 0.4);
+        tl.fromTo("#badge-off", {{ scale: 1.12 }}, {{ scale: 1.0, duration: 0.38, ease: "back.out(1.7)" }}, 0.15);
       }}
-
-      /* 0.55s: Título entra limpo e legível */
-      tl.fromTo("#title", {{ opacity: 0, y: 20 }}, {{ opacity: 1, y: 0, duration: 0.42, ease: "power3.out" }}, 0.55);
-
-      /* 0.95s - 1.85s: Momento Focal (Queda de Preço antes dos 2s de retenção!) */
-      tl.fromTo("#price-panel", {{ opacity: 0, y: 24 }}, {{ opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }}, 0.9);
+      tl.fromTo("#price-panel", {{ scale: 0.98 }}, {{ scale: 1.0, duration: 0.40, ease: "power3.out" }}, 0.25);
       if (document.querySelector("#old-price-wrap")) {{
-        tl.to("#strike-line", {{ scaleX: 1, duration: 0.38, ease: "power3.inOut" }}, 1.25);
+        tl.to("#strike-line", {{ scaleX: 1, duration: 0.42, ease: "power3.inOut" }}, 0.65);
       }}
-      tl.fromTo("#new-price", {{ opacity: 0, y: 18 }}, {{ opacity: 1, y: 0, duration: 0.48, ease: "power4.out" }}, 1.38);
+      tl.fromTo("#new-price", {{ scale: 1.0 }}, {{ scale: 1.04, duration: 0.24, yoyo: true, repeat: 1, ease: "power2.out" }}, 0.95);
       if (document.querySelector("#savings-pill")) {{
-        tl.fromTo("#savings-pill", {{ opacity: 0, x: 16 }}, {{ opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }}, 1.65);
+        tl.fromTo("#savings-pill", {{ scale: 0.94 }}, {{ scale: 1.0, duration: 0.30, ease: "back.out(1.6)" }}, 1.15);
       }}
-
-      /* 2.0s+: CTA + barra de progresso sincronizada com a locução */
-      tl.fromTo("#cta-wrap", {{ opacity: 0, y: 22 }}, {{ opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }}, 2.0);
-      tl.fromTo("#footer-handle", {{ opacity: 0 }}, {{ opacity: 1, duration: 0.35 }}, 2.25);
-      tl.to("#cta-progress-bar", {{ scaleX: 1, duration: {max(duracao_total - 2.1, 4.0)}, ease: "none" }}, 2.1);
-      tl.fromTo("#cta-icon", {{ y: -4 }}, {{ y: 5, duration: 0.55, yoyo: true, repeat: 9, ease: "sine.inOut" }}, 2.5);
-      tl.fromTo("#cta-shine", {{ left: "-260px" }}, {{ left: "1020px", duration: 0.85, ease: "power2.inOut" }}, 3.2);
-      tl.fromTo("#cta-shine", {{ left: "-260px" }}, {{ left: "1020px", duration: 0.85, ease: "power2.inOut" }}, 6.4);
+      tl.to("#cta-progress-bar", {{ scaleX: 1, duration: {max(duracao_total - 0.4, 4.0)}, ease: "none" }}, 0.3);
+      tl.fromTo("#cta-icon", {{ y: -4 }}, {{ y: 5, duration: 0.55, yoyo: true, repeat: 9, ease: "sine.inOut" }}, 0.8);
+      tl.fromTo("#cta-shine", {{ left: "-260px" }}, {{ left: "1020px", duration: 0.85, ease: "power2.inOut" }}, 2.0);
+      tl.fromTo("#cta-shine", {{ left: "-260px" }}, {{ left: "1020px", duration: 0.85, ease: "power2.inOut" }}, 5.4);
 
       window.__timelines["main"] = tl;
       tl.seek(0);
@@ -1397,42 +1557,51 @@ def gerar_card_editorial_rss(
             dg.ellipse([w - rad - 40, -rad // 2, w + rad // 2, rad + 120], fill=(*cor_accent, alp))
         canvas = Image.alpha_composite(canvas.convert("RGBA"), glow).convert("RGB")
 
-    # 2. Scrim cinematográfico vertical + Safe Zones por formato
+    # 2. Scrim cinematográfico vertical tintado pela categoria + Safe Zones por formato
     if modo_norm == "reel":
         pad_left, pad_right = 72, 164
         y_top = 224
         footer_bottom_margin = 544
-        bot_start_frac, bot_solid_frac = 0.26, 0.56
+        bot_start_frac, bot_solid_frac = 0.28, 0.58
     elif modo_norm == "story":
         pad_left, pad_right = 72, 72
         y_top = 224
         footer_bottom_margin = 310
-        bot_start_frac, bot_solid_frac = 0.30, 0.66
+        bot_start_frac, bot_solid_frac = 0.36, 0.72
     else:
         pad_left, pad_right = 72, 72
         y_top = 58
         footer_bottom_margin = 72
-        bot_start_frac, bot_solid_frac = 0.30, 0.72
+        bot_start_frac, bot_solid_frac = 0.42, 0.80
+
+    # Tintagem sutil do scrim de acordo com a categoria editorial (quebra preto neutro chapado)
+    if cat_label == "HARDWARE":
+        scrim_rgb = (8, 22, 16)
+    elif cat_label == "GAMES":
+        scrim_rgb = (10, 14, 34)
+    else:
+        scrim_rgb = (14, 16, 30)
 
     scrim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     scrim_draw = ImageDraw.Draw(scrim)
-    top_end = int(h * 0.22)
+    top_end = int(h * 0.20)
     bot_start = int(h * bot_start_frac)
     bot_solid = int(h * bot_solid_frac)
+    max_bot_alpha = 236 if modo_norm == "feed" else 244
 
     for y in range(h):
         alpha = 0
         if y < top_end:
             ratio = 1.0 - (y / max(top_end, 1))
-            alpha = int(180 * ratio)
+            alpha = int(160 * ratio)
         if y >= bot_start:
             if y >= bot_solid:
-                alpha = max(alpha, 246)
+                alpha = max(alpha, max_bot_alpha)
             else:
                 ratio = (y - bot_start) / max(bot_solid - bot_start, 1)
-                alpha = max(alpha, int(246 * (ratio ** 1.35)))
+                alpha = max(alpha, int(max_bot_alpha * (ratio ** 1.4)))
         if alpha > 0:
-            scrim_draw.line([(0, y), (w, y)], fill=(10, 11, 14, alpha))
+            scrim_draw.line([(0, y), (w, y)], fill=(*scrim_rgb, alpha))
 
     canvas = Image.alpha_composite(canvas.convert("RGBA"), scrim).convert("RGB")
     draw = ImageDraw.Draw(canvas)
@@ -1781,14 +1950,15 @@ def gerar_reel_editorial_rss(
     </div>
     <script>
       const tl = gsap.timeline({{ paused: true }});
+      /* Frame 0 editorial já nasce 100% legível (manchete + categoria visíveis desde t=0.0s) */
       if (document.querySelector("#hero-img")) {{
         tl.fromTo("#hero-img", {{ scale: 1.0 }}, {{ scale: 1.12, duration: {duracao_total}, ease: "none" }}, 0.0);
       }}
-      tl.fromTo("#masthead", {{ opacity: 0, y: -20 }}, {{ opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }}, 0.0);
-      tl.fromTo("#accent-rule", {{ scaleX: 0 }}, {{ scaleX: 1, duration: 0.45, ease: "power3.out" }}, 0.25);
-      tl.fromTo("#headline", {{ opacity: 0, y: 28 }}, {{ opacity: 1, y: 0, duration: 0.60, ease: "power3.out" }}, 0.35);
-      tl.fromTo("#footer-bar", {{ opacity: 0, y: 12 }}, {{ opacity: 1, y: 0, duration: 0.40, ease: "power2.out" }}, 0.65);
-      tl.to("#progress-bar", {{ scaleX: 1, duration: {max(duracao_total - 0.5, 4.0)}, ease: "none" }}, 0.4);
+      tl.fromTo("#masthead", {{ y: -8 }}, {{ y: 0, duration: 0.40, ease: "power3.out" }}, 0.0);
+      tl.fromTo("#accent-rule", {{ scaleX: 0.7 }}, {{ scaleX: 1, duration: 0.45, ease: "power3.out" }}, 0.0);
+      tl.fromTo("#headline", {{ y: 12 }}, {{ y: 0, duration: 0.50, ease: "power3.out" }}, 0.0);
+      tl.fromTo("#footer-bar", {{ y: 8 }}, {{ y: 0, duration: 0.40, ease: "power2.out" }}, 0.15);
+      tl.to("#progress-bar", {{ scaleX: 1, duration: {max(duracao_total - 0.4, 4.0)}, ease: "none" }}, 0.3);
       window.__timelines["editorial"] = tl;
       tl.seek(0);
     </script>
@@ -1836,3 +2006,400 @@ def gerar_reel_editorial_rss(
         usar_broll=False,
         aplicar_outro=True,
     )
+
+
+# --- CARROSSEL LIGHT EDITORIAL 4:5 (RADAR DO DIA) & CAPAS DE DESTAQUES IG ---
+
+
+def _formatar_brl(valor):
+    return f"R$ {float(valor or 0.0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _colar_produto_no_palco(canvas, img_bytes, box_x, box_y, box_w, box_h, margem=46):
+    """Abre imagem de produto em bytes, converte transparência sobre branco e centraliza no palco."""
+    if not img_bytes:
+        return False
+    try:
+        prod = Image.open(BytesIO(img_bytes))
+        if prod.mode in ("RGBA", "LA", "P"):
+            fundo = Image.new("RGB", prod.size, (255, 255, 255))
+            if prod.mode == "P":
+                prod = prod.convert("RGBA")
+            fundo.paste(prod, mask=prod.split()[-1] if prod.mode == "RGBA" else None)
+            prod = fundo
+        else:
+            prod = prod.convert("RGB")
+        prod = ImageOps.contain(prod, (max(40, box_w - margem * 2), max(40, box_h - margem * 2)), Image.Resampling.LANCZOS)
+        px = box_x + (box_w - prod.width) // 2
+        py = box_y + (box_h - prod.height) // 2
+        canvas.paste(prod, (px, py))
+        return True
+    except Exception as exc:
+        logging.warning(f"Falha ao colar foto de produto no slide 4:5: {exc}")
+        return False
+
+
+def gerar_card_oferta_4x5_light(
+    oportunidade,
+    img_bytes=None,
+    preco_antigo=None,
+    indice=1,
+    total=3,
+    arquivo_saida=None,
+):
+    """
+    Gera slide 4:5 (1080x1350) em tema Light Editorial (#F4F6FA) para quebrar a parede dark
+    no Grid do Instagram: foto ampla em palco branco, selo colorido da loja, preço em alto contraste
+    e badge factual 'MENOR PREÇO 180D' somente quando menor_preco_historico=True.
+    """
+    if not PILLOW_OK:
+        return None
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    if not arquivo_saida:
+        arquivo_saida = os.path.join(OUTPUT_DIR, f"carrossel_slide_oferta_{indice}.jpg")
+
+    w, h = 1080, 1350
+    tema = _resolver_tema_loja(oportunidade, variante="light")
+    is_min_hist = bool((oportunidade or {}).get("menor_preco_historico"))
+    copy = (oportunidade or {}).get("copy_venda", {}) or {}
+    titulo = (copy.get("titulo") or (oportunidade or {}).get("nome_produto") or "Achado Tech & Gamer").strip()
+    preco_atual = float((oportunidade or {}).get("preco_atual", 0.0) or 0.0)
+    desconto = float((oportunidade or {}).get("percentual_desconto", 0.0) or 0.0)
+    media_hist = float((oportunidade or {}).get("preco_medio_historico", 0.0) or 0.0)
+
+    canvas = _desenhar_gradiente_vertical(w, h, tema["bg_top_rgb"], tema["bg_bot_rgb"])
+    draw = ImageDraw.Draw(canvas)
+
+    # Micro-grade editorial sutil + faixa superior na cor oficial da loja
+    for gx in range(0, w, 54):
+        draw.line([(gx, 0), (gx, h)], fill=tema["grid_rgb"], width=1)
+    for gy in range(0, h, 54):
+        draw.line([(0, gy), (w, gy)], fill=tema["grid_rgb"], width=1)
+    draw.rectangle([0, 0, w, 16], fill=tema["store_bg_rgb"])
+
+    pad_x = 68
+    inner_w = w - pad_x * 2
+
+    # Cabeçalho limpo
+    f_brand = _carregar_fonte(30, bold=True)
+    f_pill = _carregar_fonte(24, bold=True)
+    y_top = 54
+    draw.rounded_rectangle([pad_x, y_top + 6, pad_x + 14, y_top + 26], radius=4, fill=tema["price_rgb"])
+    draw.text((pad_x + 26, y_top), f"RADAR 180D  •  ACHADO {indice:02d}/{total:02d}", font=f_brand, fill=tema["text_rgb"])
+
+    tag_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
+    tb = draw.textbbox((0, 0), tag_txt, font=f_pill)
+    tw_tag = (tb[2] - tb[0]) + 34
+    tx_tag = w - pad_x - tw_tag
+    draw.rounded_rectangle(
+        [tx_tag, y_top - 4, w - pad_x, y_top + 42],
+        radius=10,
+        fill=(220, 252, 231) if is_min_hist else (255, 255, 255),
+        outline=tema["price_rgb"],
+        width=2,
+    )
+    draw.text((tx_tag + 17, y_top + 6), tag_txt, font=f_pill, fill=tema["price_rgb"])
+    draw.line([(pad_x, y_top + 56), (w - pad_x, y_top + 56)], fill=tema["border_rgb"], width=2)
+
+    # Palco branco grande do produto
+    box_x, box_y, box_w, box_h = pad_x, 136, inner_w, 580
+    draw.rounded_rectangle([box_x + 6, box_y + 10, box_x + box_w + 6, box_y + box_h + 10], radius=28, fill=(210, 219, 232))
+    draw.rounded_rectangle([box_x, box_y, box_x + box_w, box_y + box_h], radius=28, fill=(255, 255, 255), outline=tema["border_rgb"], width=2)
+    _colar_produto_no_palco(canvas, img_bytes, box_x, box_y, box_w, box_h, margem=56)
+
+    # Selo oficial da loja (canto inferior esquerdo)
+    f_store = _carregar_fonte(26, bold=True)
+    sb = draw.textbbox((0, 0), tema["label"], font=f_store)
+    sw, sh = (sb[2] - sb[0]) + 40, 50
+    draw.rounded_rectangle([box_x + 24, box_y + box_h - sh - 24, box_x + 24 + sw, box_y + box_h - 24], radius=10, fill=tema["store_bg_rgb"])
+    draw.text((box_x + 44, box_y + box_h - sh - 14), tema["label"], font=f_store, fill=tema["store_fg_rgb"])
+
+    # Carimbo de desconto (canto superior direito)
+    if desconto >= 5:
+        f_disc = _carregar_fonte(42, bold=True)
+        txt_disc = f"-{desconto:.0f}% OFF"
+        db = draw.textbbox((0, 0), txt_disc, font=f_disc)
+        dw, dh = (db[2] - db[0]) + 42, 68
+        dx, dy = box_x + box_w - dw - 24, box_y + 24
+        draw.rounded_rectangle([dx, dy, dx + dw, dy + dh], radius=14, fill=(239, 68, 68))
+        draw.text((dx + 21, dy + 10), txt_disc, font=f_disc, fill=(255, 255, 255))
+
+    # Título em 2 linhas
+    f_title = _carregar_fonte(42, bold=True)
+    linhas_t = textwrap.wrap(titulo, width=34)[:2]
+    y_curr = box_y + box_h + 32
+    for ln in linhas_t:
+        draw.text((pad_x, y_curr), ln, font=f_title, fill=tema["text_rgb"])
+        tb_l = draw.textbbox((0, 0), ln, font=f_title)
+        y_curr += (tb_l[3] - tb_l[1]) + 12
+
+    # Painel de preço claro de alto contraste
+    panel_y = max(y_curr + 16, 868)
+    panel_h = 250
+    draw.rounded_rectangle(
+        [pad_x, panel_y, w - pad_x, panel_y + panel_h],
+        radius=24,
+        fill=(255, 255, 255),
+        outline=tema["border_rgb"],
+        width=2,
+    )
+    draw.rounded_rectangle([pad_x, panel_y, pad_x + 12, panel_y + panel_h], radius=6, fill=tema["store_bg_rgb"])
+
+    inner_px = pad_x + 40
+    ref_preco = float(preco_antigo or 0.0)
+    if ref_preco <= preco_atual and media_hist > preco_atual:
+        ref_preco = media_hist
+
+    if ref_preco > preco_atual:
+        eco = ref_preco - preco_atual
+        f_old = _carregar_fonte(34, bold=True)
+        txt_old = f"DE {_formatar_brl(ref_preco)}"
+        ob = draw.textbbox((0, 0), txt_old, font=f_old)
+        ow, oh = ob[2] - ob[0], ob[3] - ob[1]
+        oy = panel_y + 30
+        draw.text((inner_px, oy), txt_old, font=f_old, fill=tema["muted_rgb"])
+        draw.line([(inner_px - 6, oy + oh // 2 + 3), (inner_px + ow + 6, oy + oh // 2 + 3)], fill=(239, 68, 68), width=5)
+
+        f_sav = _carregar_fonte(24, bold=True)
+        txt_sav = f"ECONOMIZE {_formatar_brl(eco)}"
+        eb = draw.textbbox((0, 0), txt_sav, font=f_sav)
+        ew, eh = (eb[2] - eb[0]) + 32, 44
+        ex = w - pad_x - 32 - ew
+        ey = panel_y + 24
+        draw.rounded_rectangle([ex, ey, ex + ew, ey + eh], radius=10, fill=tema["savings_bg_rgb"], outline=tema["savings_fg_rgb"], width=2)
+        draw.text((ex + 16, ey + 8), txt_sav, font=f_sav, fill=tema["savings_fg_rgb"])
+
+    f_price = _carregar_fonte(104, bold=True)
+    draw.text((inner_px, panel_y + 98), _formatar_brl(preco_atual), font=f_price, fill=tema["price_rgb"])
+
+    # Rodapé editorial com CTA limpo
+    y_cta = panel_y + panel_h + 36
+    draw.rounded_rectangle([pad_x, y_cta, w - pad_x, y_cta + 86], radius=18, fill=tema["cta_bg_rgb"])
+    f_cta = _carregar_fonte(30, bold=True)
+    _centralizar_texto(draw, y_cta + 26, "LINK OFICIAL NO LINK NA BIO  •  @GAMESTORE.AFILIADO", f_cta, tema["cta_fg_rgb"], largura=w)
+
+    f_foot = _carregar_fonte(23, bold=True)
+    draw.text((pad_x, h - 56), "@PROMOSGEEKTECH", font=f_foot, fill=tema["muted_rgb"])
+    txt_dir = "ARRASTE PARA O PRÓXIMO →" if indice < total else "VER LINK NA BIO →"
+    fb = draw.textbbox((0, 0), txt_dir, font=f_foot)
+    draw.text((w - pad_x - (fb[2] - fb[0]), h - 56), txt_dir, font=f_foot, fill=tema["price_rgb"])
+
+    canvas.save(arquivo_saida, format="JPEG", quality=93)
+    logging.info(f"🎨 Slide Light Editorial 4:5 gerado: {arquivo_saida}")
+    return arquivo_saida
+
+
+def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
+    """
+    Gera o Carrossel Light Editorial 4:5 (1080x1350) 'RADAR 180D • TOP 3 ACHADOS':
+      - Slide 1: Capa clara com mosaico dos 3 produtos, badges de loja e maior economia
+      - Slides 2..4: 1 slide detalhado Light Editorial por oferta
+      - Slide 5: Fechamento CTA (Link na Bio + @promosgeektech + horários 10h/15h/20h)
+    Retorna lista de caminhos JPEG gerados (ou lista vazia se menos de 2 ofertas válidas).
+    """
+    if not PILLOW_OK:
+        return []
+    itens = list(itens_ofertas or [])[:3]
+    if len(itens) < 2:
+        return []
+
+    alvo_dir = output_dir or os.path.join(OUTPUT_DIR, "carrossel_radar")
+    os.makedirs(alvo_dir, exist_ok=True)
+    w, h = 1080, 1350
+
+    from datetime import datetime, timedelta, timezone
+    if not data_label:
+        dt_brt = datetime.now(timezone(timedelta(hours=-3)))
+        data_label = dt_brt.strftime("%d/%m")
+
+    # --- SLIDE 1: CAPA LIGHT EDITORIAL ---
+    capa_path = os.path.join(alvo_dir, "slide_01_capa.jpg")
+    canvas = _desenhar_gradiente_vertical(w, h, (248, 250, 252), (233, 240, 250))
+    draw = ImageDraw.Draw(canvas)
+    for gx in range(0, w, 54):
+        draw.line([(gx, 0), (gx, h)], fill=(224, 232, 242), width=1)
+    for gy in range(0, h, 54):
+        draw.line([(0, gy), (w, gy)], fill=(224, 232, 242), width=1)
+
+    # Barra tricolor superior (ML Amarelo + Magalu Azul + Amazon Laranja)
+    terco = w // 3
+    draw.rectangle([0, 0, terco, 18], fill=(255, 230, 0))
+    draw.rectangle([terco, 0, terco * 2, 18], fill=(0, 134, 255))
+    draw.rectangle([terco * 2, 0, w, 18], fill=(255, 153, 0))
+
+    pad_x = 68
+    # Selo superior
+    f_pill = _carregar_fonte(26, bold=True)
+    pill_txt = f"RADAR 180D  •  ED. {data_label}"
+    pb = draw.textbbox((0, 0), pill_txt, font=f_pill)
+    pw = (pb[2] - pb[0]) + 46
+    draw.rounded_rectangle([pad_x, 66, pad_x + pw, 122], radius=14, fill=(11, 14, 20))
+    draw.text((pad_x + 23, 80), pill_txt, font=f_pill, fill=(217, 255, 0))
+
+    f_sub = _carregar_fonte(26, bold=True)
+    sub_r = "GAMESTORE"
+    sb_r = draw.textbbox((0, 0), sub_r, font=f_sub)
+    draw.text((w - pad_x - (sb_r[2] - sb_r[0]), 82), sub_r, font=f_sub, fill=(71, 85, 105))
+
+    # Manchete grande de alto impacto (cropped safely inside 3:4 grid!)
+    f_h1 = _carregar_fonte(82, bold=True)
+    draw.text((pad_x, 156), "TOP 3 ACHADOS", font=f_h1, fill=(11, 14, 20))
+    draw.text((pad_x, 246), "GAMER & TECH", font=f_h1, fill=(0, 82, 204))
+    f_lead = _carregar_fonte(32, bold=False)
+    draw.text((pad_x, 348), "Conferidos contra 180 dias de preço — zero metade do dobro.", font=f_lead, fill=(71, 85, 105))
+
+    # Mosaico dos 3 produtos em cards brancos lado a lado
+    gap = 24
+    col_w = (w - pad_x * 2 - gap * (len(itens) - 1)) // len(itens)
+    card_y = 430
+    card_h = 540
+    maior_eco = 0.0
+
+    for idx_i, item in enumerate(itens):
+        op, img_b, preco_ant = item[0], item[1], item[2]
+        tema_i = _resolver_tema_loja(op, variante="light")
+        preco_a = float(op.get("preco_atual", 0.0) or 0.0)
+        ref_p = float(preco_ant or 0.0)
+        if ref_p <= preco_a:
+            ref_p = float(op.get("preco_medio_historico") or 0.0)
+        if ref_p > preco_a:
+            maior_eco = max(maior_eco, ref_p - preco_a)
+
+        cx = pad_x + idx_i * (col_w + gap)
+        draw.rounded_rectangle([cx + 4, card_y + 8, cx + col_w + 4, card_y + card_h + 8], radius=24, fill=(208, 218, 232))
+        draw.rounded_rectangle([cx, card_y, cx + col_w, card_y + card_h], radius=24, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
+        draw.rounded_rectangle([cx, card_y, cx + col_w, card_y + 14], radius=8, fill=tema_i["store_bg_rgb"])
+
+        _colar_produto_no_palco(canvas, img_b, cx + 12, card_y + 34, col_w - 24, 300, margem=18)
+
+        # Nome curto + Preço
+        f_nm = _carregar_fonte(24, bold=True)
+        nm_raw = (op.get("copy_venda", {}).get("titulo") or op.get("nome_produto") or "Oferta").strip()
+        linhas_nm = textwrap.wrap(nm_raw, width=18)[:2]
+        yn = card_y + 350
+        for l_nm in linhas_nm:
+            draw.text((cx + 18, yn), l_nm, font=f_nm, fill=(15, 23, 42))
+            yn += 30
+
+        f_pr = _carregar_fonte(36, bold=True)
+        draw.text((cx + 18, card_y + 428), _formatar_brl(preco_a), font=f_pr, fill=tema_i["price_rgb"])
+
+        # Mini pill da loja
+        f_ms = _carregar_fonte(18, bold=True)
+        lbl_curto = tema_i["loja"].upper()
+        msb = draw.textbbox((0, 0), lbl_curto, font=f_ms)
+        msw = (msb[2] - msb[0]) + 22
+        draw.rounded_rectangle([cx + 18, card_y + card_h - 46, cx + 18 + msw, card_y + card_h - 14], radius=8, fill=tema_i["store_bg_rgb"])
+        draw.text((cx + 29, card_y + card_h - 40), lbl_curto, font=f_ms, fill=tema_i["store_fg_rgb"])
+
+    # Barra inferior de destaque + chamada de arraste
+    y_bar = 1028
+    draw.rounded_rectangle([pad_x, y_bar, w - pad_x, y_bar + 122], radius=22, fill=(11, 14, 20))
+    f_b_tit = _carregar_fonte(38, bold=True)
+    txt_bar = (
+        f"ATÉ {_formatar_brl(maior_eco)} DE ECONOMIA REAL HOJE"
+        if maior_eco >= 20
+        else "OFERTAS VERIFICADAS EM 3 LOJAS OFICIAIS"
+    )
+    _centralizar_texto(draw, y_bar + 24, txt_bar, f_b_tit, (217, 255, 0), largura=w)
+    f_b_sub = _carregar_fonte(26, bold=True)
+    _centralizar_texto(draw, y_bar + 74, "ARRASTE PARA VER OS DETALHES  →", f_b_sub, (245, 247, 250), largura=w)
+
+    f_ft = _carregar_fonte(24, bold=True)
+    draw.text((pad_x, h - 72), "MERCADO LIVRE  •  MAGALU  •  AMAZON BR", font=f_ft, fill=(71, 85, 105))
+    ft_r = "@PROMOSGEEKTECH"
+    frb = draw.textbbox((0, 0), ft_r, font=f_ft)
+    draw.text((w - pad_x - (frb[2] - frb[0]), h - 72), ft_r, font=f_ft, fill=(0, 82, 204))
+    canvas.save(capa_path, format="JPEG", quality=93)
+
+    slides = [capa_path]
+
+    # --- SLIDES 2..4: OFERTAS INDIVIDUAIS ---
+    for idx_o, item in enumerate(itens, start=1):
+        op, img_b, preco_ant = item[0], item[1], item[2]
+        s_path = os.path.join(alvo_dir, f"slide_{idx_o + 1:02d}_oferta.jpg")
+        gerado = gerar_card_oferta_4x5_light(
+            op, img_bytes=img_b, preco_antigo=preco_ant, indice=idx_o, total=len(itens), arquivo_saida=s_path
+        )
+        if gerado:
+            slides.append(gerado)
+
+    # --- SLIDE FINAL: CTA + CONVERSÃO TELEGRAM ---
+    cta_path = os.path.join(alvo_dir, f"slide_{len(itens) + 2:02d}_cta.jpg")
+    c_end = _desenhar_gradiente_vertical(w, h, (11, 20, 42), (7, 36, 68))
+    d_end = ImageDraw.Draw(c_end)
+    for gx in range(0, w, 54):
+        d_end.line([(gx, 0), (gx, h)], fill=(18, 36, 68), width=1)
+    for gy in range(0, h, 54):
+        d_end.line([(0, gy), (w, gy)], fill=(18, 36, 68), width=1)
+    d_end.rectangle([0, 0, w, 16], fill=(217, 255, 0))
+
+    f_e_tag = _carregar_fonte(28, bold=True)
+    _centralizar_texto(d_end, 160, "GAMESTORE  //  RADAR 180D", f_e_tag, (56, 189, 248), largura=w)
+    f_e_h1 = _carregar_fonte(76, bold=True)
+    _centralizar_texto(d_end, 250, "QUER OS LINKS", f_e_h1, (255, 255, 255), largura=w)
+    _centralizar_texto(d_end, 340, "ANTES DE ACABAR?", f_e_h1, (217, 255, 0), largura=w)
+
+    # 3 cartões de benefício
+    beneficios = [
+        ("1. LINK NA BIO", "Acesse @gamestore.afiliado e clique no Link na Bio para ir direto às vitrines oficiais."),
+        ("2. TELEGRAM VIP", "Entre grátis em @promosgeektech: Top 10 achados às 10h, 15h e 20h BRT."),
+        ("3. ZERO METADE DO DOBRO", "Todo item é comparado com a mediana dos últimos 180 dias antes de sair."),
+    ]
+    yb = 500
+    f_bt = _carregar_fonte(34, bold=True)
+    f_bd = _carregar_fonte(26, bold=False)
+    for tit_b, desc_b in beneficios:
+        d_end.rounded_rectangle([pad_x, yb, w - pad_x, yb + 168], radius=22, fill=(16, 33, 62), outline=(56, 189, 248), width=2)
+        d_end.text((pad_x + 34, yb + 24), tit_b, font=f_bt, fill=(217, 255, 0))
+        yd = yb + 74
+        for l_d in textwrap.wrap(desc_b, width=52)[:2]:
+            d_end.text((pad_x + 34, yd), l_d, font=f_bd, fill=(226, 232, 240))
+            yd += 36
+        yb += 196
+
+    d_end.rounded_rectangle([pad_x, 1126, w - pad_x, 1230], radius=20, fill=(217, 255, 0))
+    f_btn = _carregar_fonte(34, bold=True)
+    _centralizar_texto(d_end, 1158, "SALVE E COMPARTILHE COM QUEM MONTA PC", f_btn, (11, 14, 20), largura=w)
+    c_end.save(cta_path, format="JPEG", quality=93)
+    slides.append(cta_path)
+
+    logging.info(f"🎠 Carrossel Light Editorial 4:5 gerado ({len(slides)} slides) em {alvo_dir}")
+    return slides
+
+
+def gerar_capas_destaques_perfil(output_dir=None):
+    """
+    Gera 4 capas 9:16 (1080x1920) com ícone geométrico centralizado no círculo de destaque
+    do perfil do Instagram: Radar 180D, Telegram VIP, Lojas Oficiais e Horários.
+    """
+    if not PILLOW_OK:
+        return []
+    alvo_dir = output_dir or os.path.join(OUTPUT_DIR, "destaques_ig")
+    os.makedirs(alvo_dir, exist_ok=True)
+
+    especs = [
+        ("destaque_01_radar_180d.jpg", "RADAR", "180D", (7, 31, 24), (15, 68, 52), (217, 255, 0)),
+        ("destaque_02_telegram_vip.jpg", "TELEGRAM", "VIP", (7, 33, 76), (14, 65, 138), (56, 189, 248)),
+        ("destaque_03_lojas_oficiais.jpg", "LOJAS", "OFICIAIS", (30, 22, 18), (64, 38, 18), (255, 153, 0)),
+        ("destaque_04_horarios.jpg", "10H • 15H", "20H BRT", (14, 26, 56), (28, 48, 98), (255, 230, 0)),
+    ]
+    gerados = []
+    for nome_arq, l1, l2, c_top, c_bot, c_acc in especs:
+        canvas = _desenhar_gradiente_vertical(WIDTH, HEIGHT, c_top, c_bot)
+        draw = ImageDraw.Draw(canvas)
+        cx, cy, r_ext = WIDTH // 2, HEIGHT // 2, 340
+        # Anel luminoso concêntrico centralizado (enquadramento perfeito no avatar circular de Destaque)
+        draw.ellipse([cx - r_ext, cy - r_ext, cx + r_ext, cy + r_ext], outline=c_acc, width=18)
+        draw.ellipse([cx - r_ext + 36, cy - r_ext + 36, cx + r_ext - 36, cy + r_ext - 36], fill=(10, 14, 24), outline=(255, 255, 255), width=4)
+
+        f1 = _carregar_fonte(88 if len(l1) <= 8 else 72, bold=True)
+        f2 = _carregar_fonte(102 if len(l2) <= 6 else 78, bold=True)
+        _centralizar_texto(draw, cy - 110, l1, f1, (245, 247, 250), largura=WIDTH)
+        _centralizar_texto(draw, cy + 4, l2, f2, c_acc, largura=WIDTH)
+
+        out_p = os.path.join(alvo_dir, nome_arq)
+        canvas.save(out_p, format="JPEG", quality=94)
+        gerados.append(out_p)
+    logging.info(f"✨ {len(gerados)} capas de Destaques do Instagram geradas em {alvo_dir}")
+    return gerados
