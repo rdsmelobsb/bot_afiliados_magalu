@@ -38,13 +38,24 @@ jobs:
         with:
           node-version: '22'
 
-      - name: '3. Instalar Dependências (Python + ffmpeg + HyperFrames)'
+      - name: '2.6. Restaurar Cache Three.js (.three_vendor)'
+        uses: actions/cache@v4
+        with:
+          path: .three_vendor/node_modules
+          key: threejs-vendor-0.186.0-${{ runner.os }}
+
+      - name: '3. Instalar Dependências (Python + ffmpeg + HyperFrames + Three.js)'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --upgrade pip
           pip install pandas requests beautifulsoup4 google-generativeai pillow tweepy edge-tts feedparser
           npm install -g hyperframes
+          if [ ! -f ".three_vendor/node_modules/three/build/three.module.min.js" ]; then
+            mkdir -p .three_vendor
+            npm install --prefix .three_vendor --no-audit --no-fund three@0.186.0
+          fi
+          ls -lh .three_vendor/node_modules/three/build/three.module.min.js
           ffmpeg -version | head -n 1
           hyperframes --version || true
 
@@ -113,6 +124,9 @@ jobs:
           EDITORIAL_REEL_ENABLED: 'true'
           REEL_BROLL_ENABLED: 'true'
           REEL_OUTRO_ENABLED: 'true'
+          REEL_THREEJS_ENABLED: 'true'
+          REEL_THREEJS_OFERTAS_ENABLED: 'true'
+          REEL_THREEJS_EDITORIAL_ENABLED: 'true'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}

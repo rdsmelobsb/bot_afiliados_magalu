@@ -9,8 +9,11 @@ import re
 import shutil
 import subprocess
 import textwrap
+import time
 import unicodedata
 from io import BytesIO
+
+import threejs_scenes
 
 try:
     from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
@@ -950,6 +953,7 @@ def gerar_video_reel_hyperframes(
     audio_path=None,
     arquivo_saida=None,
     variante=None,
+    usar_threejs=None,
 ):
     """
     Gera um Reel MP4 1080x1920 com motion graphics GSAP determinísticos via HeyGen HyperFrames
@@ -1061,7 +1065,7 @@ def gerar_video_reel_hyperframes(
     )
     img_html = '<img id="product-img" src="./assets/produto.jpg" alt="Produto" />' if tem_imagem else ""
     audio_html = (
-        f'<audio src="./assets/voz.mp3" data-start="0.2" data-duration="{duracao_audio}" data-track-index="1"></audio>'
+        f'<audio id="voice-track" src="./assets/voz.mp3" data-start="0.2" data-duration="{duracao_audio}" data-track-index="1"></audio>'
         if tem_audio
         else ""
     )
@@ -1080,7 +1084,26 @@ def gerar_video_reel_hyperframes(
 
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
     header_alert_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
-    broll_selecionado = None if is_light else selecionar_broll_fundo()
+
+    threejs_bloco = None
+    threejs_ativo = False
+    deve_tentar_threejs = (
+        (not is_light and threejs_scenes.threejs_habilitado("oferta"))
+        if usar_threejs is None
+        else (bool(usar_threejs) and not is_light)
+    )
+    if deve_tentar_threejs:
+        module_rel = threejs_scenes.preparar_asset_threejs(assets_dir)
+        if module_rel:
+            threejs_bloco = threejs_scenes.gerar_bloco_threejs_oferta(
+                tema_loja=tema_loja,
+                duracao_total=duracao_total,
+                is_min_hist=is_min_hist,
+                module_url=module_rel,
+            )
+            threejs_ativo = True
+
+    broll_selecionado = None if (is_light or threejs_ativo) else selecionar_broll_fundo()
     broll_pronto = None
     if broll_selecionado:
         broll_pronto = preparar_broll_fundo_mp4(
@@ -1314,11 +1337,13 @@ def gerar_video_reel_hyperframes(
         font-size: 24px; font-weight: 700; color: var(--muted);
         letter-spacing: 0.05em;
       }}
+      {threejs_bloco['css'] if threejs_bloco else ''}
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{duracao_total}" data-width="1080" data-height="1920">
       <div id="top-accent"></div>
+      {threejs_bloco['html'] if threejs_bloco else ''}
       {broll_html}
       <div id="bg-glow"></div>
       <div id="bg-grid"></div>
@@ -1388,6 +1413,7 @@ def gerar_video_reel_hyperframes(
       window.__timelines["main"] = tl;
       tl.seek(0);
     </script>
+    {threejs_bloco['script'] if threejs_bloco else ''}
   </body>
 </html>"""
 
@@ -1400,17 +1426,34 @@ def gerar_video_reel_hyperframes(
         else [npx_bin, "--yes", "hyperframes", "render", "--output", arquivo_saida_abs]
     )
 
+    t_ini = time.monotonic()
     try:
-        logging.info(f"⚡ Renderizando Reel animado via HyperFrames ({duracao_total}s)...")
+        logging.info(f"⚡ Renderizando Reel animado via HyperFrames ({duracao_total}s, threejs={threejs_ativo})...")
         res = subprocess.run(cmd, cwd=job_dir, capture_output=True, text=True, timeout=240)
+        render_s = round(time.monotonic() - t_ini, 2)
         if res.returncode == 0 and os.path.exists(arquivo_saida_abs) and os.path.getsize(arquivo_saida_abs) > 50000:
             tamanho_kb = os.path.getsize(arquivo_saida_abs) // 1024
-            logging.info(f"🎬 Reel HyperFrames gerado com sucesso ({duracao_total}s, {tamanho_kb} KB): {arquivo_saida_abs}")
+            logging.info(
+                f"🎬 Reel HyperFrames gerado com sucesso ({duracao_total}s, {tamanho_kb} KB, render_s={render_s}, threejs={threejs_ativo}): {arquivo_saida_abs}"
+            )
             return anexar_outro_gamestore(arquivo_saida_abs)
         err_tail = (res.stderr or res.stdout or "").strip()[-400:]
-        logging.warning(f"HyperFrames retornou código {res.returncode} ({err_tail}). Acionando fallback Pillow+ffmpeg.")
+        logging.warning(f"HyperFrames retornou código {res.returncode} (render_s={render_s}, threejs={threejs_ativo}: {err_tail}).")
     except Exception as e:
-        logging.warning(f"Exceção no HyperFrames (acionando fallback Pillow+ffmpeg): {e}")
+        render_s = round(time.monotonic() - t_ini, 2)
+        logging.warning(f"Exceção no HyperFrames (render_s={render_s}, threejs={threejs_ativo}): {e}")
+
+    if threejs_ativo:
+        logging.warning("🔄 Reexecutando Reel oferta HyperFrames sem Three.js (retry de blindagem)...")
+        return gerar_video_reel_hyperframes(
+            oportunidade=oportunidade,
+            img_bytes=img_bytes,
+            preco_antigo=preco_antigo,
+            audio_path=audio_path,
+            arquivo_saida=arquivo_saida,
+            variante=variante,
+            usar_threejs=False,
+        )
 
     return None
 
@@ -1751,6 +1794,7 @@ def gerar_reel_editorial_rss(
     roteiro_reel="",
     img_bytes=None,
     arquivo_saida=None,
+    usar_threejs=None,
 ):
     """
     Gera Reel Editorial 9:16 (1080x1920) via HeyGen HyperFrames + locução da Thalita (edge-tts),
@@ -1812,10 +1856,28 @@ def gerar_reel_editorial_rss(
 
         bg_img_html = '<img id="hero-img" src="./assets/noticia.jpg" alt="Notícia" />' if tem_img else ""
         audio_html = (
-            f'<audio src="./assets/voz_editorial.mp3" data-start="0.2" data-duration="{duracao_audio}" data-track-index="1"></audio>'
+            f'<audio id="voice-track" src="./assets/voz_editorial.mp3" data-start="0.2" data-duration="{duracao_audio}" data-track-index="1"></audio>'
             if tem_audio
             else ""
         )
+
+        threejs_bloco = None
+        threejs_ativo = False
+        deve_tentar_threejs = (
+            threejs_scenes.threejs_habilitado("editorial")
+            if usar_threejs is None
+            else bool(usar_threejs)
+        )
+        if deve_tentar_threejs:
+            module_rel = threejs_scenes.preparar_asset_threejs(assets_dir)
+            if module_rel:
+                threejs_bloco = threejs_scenes.gerar_bloco_threejs_editorial(
+                    accent_hex=accent_hex,
+                    tag_categoria=tag_categoria,
+                    duracao_total=duracao_total,
+                    module_url=module_rel,
+                )
+                threejs_ativo = True
 
         index_html = f"""<!doctype html>
 <html lang="pt-BR">
@@ -1923,6 +1985,7 @@ def gerar_reel_editorial_rss(
         font-size: 26px; font-weight: 800; letter-spacing: 0.05em;
       }}
       #footer-handle {{ color: var(--accent); }}
+      {threejs_bloco['css'] if threejs_bloco else ''}
     </style>
   </head>
   <body>
@@ -1931,6 +1994,7 @@ def gerar_reel_editorial_rss(
       <div id="bg-grid"></div>
       {bg_img_html}
       <div id="scrim"></div>
+      {threejs_bloco['html'] if threejs_bloco else ''}
       <div id="stage" class="clip" data-start="0" data-duration="{duracao_total}" data-track-index="0">
         <header id="masthead">
           <div id="cat-pill"><span id="cat-dot"></span><span>{cat_label}</span></div>
@@ -1962,6 +2026,7 @@ def gerar_reel_editorial_rss(
       window.__timelines["editorial"] = tl;
       tl.seek(0);
     </script>
+    {threejs_bloco['script'] if threejs_bloco else ''}
   </body>
 </html>"""
 
@@ -1973,17 +2038,35 @@ def gerar_reel_editorial_rss(
             if hf_bin
             else [npx_bin, "--yes", "hyperframes", "render", "--output", arquivo_saida_abs]
         )
+        t_ini = time.monotonic()
         try:
-            logging.info(f"⚡ Renderizando Reel editorial via HyperFrames ({duracao_total}s)...")
+            logging.info(f"⚡ Renderizando Reel editorial via HyperFrames ({duracao_total}s, threejs={threejs_ativo})...")
             res = subprocess.run(cmd, cwd=job_dir, capture_output=True, text=True, timeout=240)
+            render_s = round(time.monotonic() - t_ini, 2)
             if res.returncode == 0 and os.path.exists(arquivo_saida_abs) and os.path.getsize(arquivo_saida_abs) > 50000:
                 tamanho_kb = os.path.getsize(arquivo_saida_abs) // 1024
-                logging.info(f"🎬 Reel Editorial HyperFrames gerado ({duracao_total}s, {tamanho_kb} KB): {arquivo_saida_abs}")
+                logging.info(
+                    f"🎬 Reel Editorial HyperFrames gerado ({duracao_total}s, {tamanho_kb} KB, render_s={render_s}, threejs={threejs_ativo}): {arquivo_saida_abs}"
+                )
                 return anexar_outro_gamestore(arquivo_saida_abs)
             err_tail = (res.stderr or res.stdout or "").strip()[-400:]
-            logging.warning(f"HyperFrames editorial falhou ({res.returncode}: {err_tail}). Usando fallback Pillow+ffmpeg.")
+            logging.warning(f"HyperFrames editorial falhou (render_s={render_s}, threejs={threejs_ativo}, {res.returncode}: {err_tail}).")
         except Exception as exc:
-            logging.warning(f"Exceção HyperFrames editorial (fallback Pillow+ffmpeg): {exc}")
+            render_s = round(time.monotonic() - t_ini, 2)
+            logging.warning(f"Exceção HyperFrames editorial (render_s={render_s}, threejs={threejs_ativo}): {exc}")
+
+        if threejs_ativo:
+            logging.warning("🔄 Reexecutando Reel editorial HyperFrames sem Three.js (retry de blindagem)...")
+            return gerar_reel_editorial_rss(
+                headline_card=headline_card,
+                destaque_card=destaque_card,
+                tag_categoria=tag_categoria,
+                fonte=fonte,
+                roteiro_reel=roteiro_reel,
+                img_bytes=img_bytes,
+                arquivo_saida=arquivo_saida,
+                usar_threejs=False,
+            )
 
     # Fallback Pillow + ffmpeg (Card 9:16 com Safe Zone Reels + áudio da Thalita)
     card_9x16 = gerar_card_editorial_rss(

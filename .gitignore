@@ -8,6 +8,7 @@ historico_postados.json
 historico_precos.json
 historico_metricas.json
 media_output/
+.three_vendor/
 *.db
 *.db.gz
 *.db-wal
