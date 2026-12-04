@@ -42,7 +42,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .three_vendor/node_modules
-          key: threejs-vendor-0.186.0-${{ runner.os }}
+          key: threejs-vendor-0.186.0-esm-${{ runner.os }}
 
       - name: '3. Instalar Dependências (Python + ffmpeg + HyperFrames + Three.js)'
         run: |
@@ -51,11 +51,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install pandas requests beautifulsoup4 google-generativeai pillow tweepy edge-tts feedparser
           npm install -g hyperframes
-          if [ ! -f ".three_vendor/node_modules/three/build/three.module.min.js" ]; then
+          THREE_MOD=".three_vendor/node_modules/three/build/three.module.js"
+          THREE_CORE=".three_vendor/node_modules/three/build/three.core.js"
+          if [ ! -f "${THREE_MOD}" ] || [ ! -f "${THREE_CORE}" ]; then
             mkdir -p .three_vendor
-            npm install --prefix .three_vendor --no-audit --no-fund three@0.186.0
+            npm install --prefix .three_vendor --no-audit --no-fund three@0.186.0 || echo "⚠️ Falha ao instalar three@0.186.0; Reels seguirão em fallback."
           fi
-          ls -lh .three_vendor/node_modules/three/build/three.module.min.js
+          if [ -f "${THREE_MOD}" ] && [ -f "${THREE_CORE}" ]; then
+            ls -lh "${THREE_MOD}" "${THREE_CORE}"
+          else
+            echo "⚠️ Bundle ESM Three.js (three.module.js + three.core.js) ausente; Reels seguirão em fallback sem 3D."
+            ls -la .three_vendor/node_modules/three/build/ 2>/dev/null || true
+          fi
           ffmpeg -version | head -n 1
           hyperframes --version || true
 
@@ -148,11 +155,15 @@ jobs:
           key: historico-bot-${{ github.run_id }}
 
       - name: '4.6. Limpar (180d), Validar Integridade e Subir SQLite (Releases)'
-        if: always()
+        if: always() && env.DB_BASELINE != ''
         env:
           GH_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
           DATA_REPO: ${{ vars.DATA_REPO_OWNER_NAME }}
         run: |
+          if [ ! -f "alpha_profit.db" ]; then
+            echo "⚠️ alpha_profit.db ausente; pulando limpeza/upload para proteger db-latest."
+            exit 0
+          fi
           python storage_db.py --cleanup --dias 180
           python storage_db.py --validate --baseline-count "${DB_BASELINE:-0}"
           gzip -c -9 alpha_profit.db > alpha_profit.db.gz

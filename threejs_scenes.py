@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import shutil
 
 
@@ -26,7 +27,7 @@ def threejs_habilitado(contexto="oferta"):
 
 
 def localizar_bundle_threejs(search_paths=None):
-    """Localiza o bundle ES module do Three.js (three.module.min.js ou three.module.js)."""
+    """Localiza o bundle ES module do Three.js (prioriza three.module.js do r186+, com fallback para .min.js)."""
     candidatos = []
     env_path = (os.getenv("THREEJS_MODULE_PATH") or "").strip()
     if env_path:
@@ -36,10 +37,11 @@ def localizar_bundle_threejs(search_paths=None):
         candidatos.extend(search_paths)
     else:
         candidatos.extend([
-            os.path.join(".three_vendor", "node_modules", "three", "build", "three.module.min.js"),
             os.path.join(".three_vendor", "node_modules", "three", "build", "three.module.js"),
-            os.path.join("node_modules", "three", "build", "three.module.min.js"),
+            os.path.join(".three_vendor", "node_modules", "three", "build", "three.module.min.js"),
             os.path.join("node_modules", "three", "build", "three.module.js"),
+            os.path.join("node_modules", "three", "build", "three.module.min.js"),
+            os.path.join("assets", "vendor", "three", "three.module.js"),
             os.path.join("assets", "vendor", "three", "three.module.min.js"),
         ])
 
@@ -49,22 +51,63 @@ def localizar_bundle_threejs(search_paths=None):
     return None
 
 
+def _detectar_dependencias_core_threejs(bundle_path):
+    """Retorna nomes de arquivos core relativos (ex.: three.core.js) referenciados pelo módulo."""
+    try:
+        with open(bundle_path, "r", encoding="utf-8", errors="ignore") as f:
+            conteudo = f.read()
+    except OSError:
+        return []
+    encontrados = re.findall(r"""['"]\./(three\.core(?:\.min)?\.js)['"]""", conteudo)
+    vistos = []
+    for nome in encontrados:
+        if nome not in vistos:
+            vistos.append(nome)
+    return vistos
+
+
 def preparar_asset_threejs(assets_dir, search_paths=None):
-    """Copia o bundle Three.js para <job_dir>/assets/three.module.min.js e retorna o caminho relativo."""
+    """
+    Copia o bundle Three.js e seu irmão three.core*.js (exigido no Three.js r171+/r186+)
+    para <job_dir>/assets/ preservando os nomes originais e retorna o caminho relativo do entry point.
+    """
     bundle_src = localizar_bundle_threejs(search_paths=search_paths)
     if not bundle_src:
         return None
     try:
+        src_dir = os.path.dirname(bundle_src)
+        nome_arquivo = os.path.basename(bundle_src)
+        cores_exigidos = _detectar_dependencias_core_threejs(bundle_src)
+
+        cores_para_copiar = []
+        for core_nome in cores_exigidos:
+            core_src = os.path.join(src_dir, core_nome)
+            if not (os.path.isfile(core_src) and os.path.getsize(core_src) > 0):
+                logging.warning(
+                    f"Bundle Three.js incompleto: {nome_arquivo} referencia ./{core_nome}, "
+                    f"mas {core_src} não foi encontrado. Acionando fallback sem Three.js."
+                )
+                return None
+            cores_para_copiar.append((core_src, core_nome))
+
+        for core_fallback in ("three.core.js", "three.core.min.js"):
+            if any(nome == core_fallback for _, nome in cores_para_copiar):
+                continue
+            core_src = os.path.join(src_dir, core_fallback)
+            if os.path.isfile(core_src) and os.path.getsize(core_src) > 0:
+                cores_para_copiar.append((core_src, core_fallback))
+
         os.makedirs(assets_dir, exist_ok=True)
-        destino = os.path.join(assets_dir, "three.module.min.js")
-        shutil.copy2(bundle_src, destino)
-        return "./assets/three.module.min.js"
+        shutil.copy2(bundle_src, os.path.join(assets_dir, nome_arquivo))
+        for core_src, core_nome in cores_para_copiar:
+            shutil.copy2(core_src, os.path.join(assets_dir, core_nome))
+        return f"./assets/{nome_arquivo}"
     except Exception as exc:
         logging.warning(f"Falha ao copiar bundle Three.js para {assets_dir}: {exc}")
         return None
 
 
-def gerar_bloco_threejs_oferta(tema_loja, duracao_total, is_min_hist=False, seed=42, module_url="./assets/three.module.min.js"):
+def gerar_bloco_threejs_oferta(tema_loja, duracao_total, is_min_hist=False, seed=42, module_url="./assets/three.module.js"):
     """
     Gera CSS, HTML (<canvas id="three-bg">) e script ESM determinístico (hf-seek + AnimationMixer)
     para a cena 'cyber_grid_stage' dos Reels de oferta Dark/180D.
@@ -257,7 +300,7 @@ def gerar_bloco_threejs_oferta(tema_loja, duracao_total, is_min_hist=False, seed
     return {"css": css, "html": html_canvas, "script": script}
 
 
-def gerar_bloco_threejs_editorial(accent_hex, tag_categoria, duracao_total, seed=108, module_url="./assets/three.module.min.js"):
+def gerar_bloco_threejs_editorial(accent_hex, tag_categoria, duracao_total, seed=108, module_url="./assets/three.module.js"):
     """
     Gera CSS, HTML (<canvas id="three-bg">) e script ESM determinístico (hf-seek + AnimationMixer)
     para a cena 'editorial_pulse_stage' do Giro Gamestore (15h BRT).

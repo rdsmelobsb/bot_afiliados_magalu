@@ -17,9 +17,14 @@ import threejs_scenes  # noqa: E402
 class TestThreeJsScenes(unittest.TestCase):
     def setUp(self):
         self.tmp_dir = tempfile.TemporaryDirectory()
-        self.bundle_path = os.path.join(self.tmp_dir.name, "three.module.min.js")
+        self.build_dir = os.path.join(self.tmp_dir.name, "three_build")
+        os.makedirs(self.build_dir, exist_ok=True)
+        self.core_path = os.path.join(self.build_dir, "three.core.js")
+        with open(self.core_path, "w", encoding="utf-8") as f:
+            f.write("// mock three.core.js\nexport const REVISION = '186';\n")
+        self.bundle_path = os.path.join(self.build_dir, "three.module.js")
         with open(self.bundle_path, "w", encoding="utf-8") as f:
-            f.write("// mock three.module.min.js\nexport const WebGLRenderer = function(){};\n")
+            f.write("export * from './three.core.js';\nexport const WebGLRenderer = function(){};\n")
 
     def tearDown(self):
         self.tmp_dir.cleanup()
@@ -37,8 +42,19 @@ class TestThreeJsScenes(unittest.TestCase):
 
             assets_dir = os.path.join(self.tmp_dir.name, "hf_assets")
             rel = threejs_scenes.preparar_asset_threejs(assets_dir)
-            self.assertEqual(rel, "./assets/three.module.min.js")
-            self.assertTrue(os.path.isfile(os.path.join(assets_dir, "three.module.min.js")))
+            self.assertEqual(rel, "./assets/three.module.js")
+            self.assertTrue(os.path.isfile(os.path.join(assets_dir, "three.module.js")))
+            self.assertTrue(os.path.isfile(os.path.join(assets_dir, "three.core.js")))
+
+        # Sem three.core.js quando o módulo o importa -> retorna None para fallback seguro
+        incompleto_dir = os.path.join(self.tmp_dir.name, "incompleto")
+        os.makedirs(incompleto_dir, exist_ok=True)
+        bundle_sem_core = os.path.join(incompleto_dir, "three.module.js")
+        with open(bundle_sem_core, "w", encoding="utf-8") as f:
+            f.write("export * from './three.core.js';\n")
+        with patch.dict(os.environ, {"THREEJS_MODULE_PATH": bundle_sem_core}, clear=False):
+            assets_incompleto = os.path.join(self.tmp_dir.name, "hf_assets_incompleto")
+            self.assertIsNone(threejs_scenes.preparar_asset_threejs(assets_incompleto))
 
         with patch.dict(os.environ, {"THREEJS_MODULE_PATH": ""}, clear=False):
             ausente = threejs_scenes.localizar_bundle_threejs(
@@ -54,7 +70,7 @@ class TestThreeJsScenes(unittest.TestCase):
         for bloco in (bloco_of, bloco_ed):
             self.assertIn('<canvas id="three-bg"', bloco["html"])
             js = bloco["script"]
-            self.assertIn('import * as THREE from "./assets/three.module.min.js"', js)
+            self.assertIn('import * as THREE from "./assets/three.module.js"', js)
             self.assertIn('addEventListener("hf-seek"', js)
             self.assertIn(".setTime(", js)
             self.assertIn("ACESFilmicToneMapping", js)
@@ -167,4 +183,8 @@ class TestThreeJsScenes(unittest.TestCase):
         conteudo = wf_path.read_text(encoding="utf-8")
         self.assertIn("three@0.186.0", conteudo)
         self.assertIn(".three_vendor", conteudo)
+        self.assertIn("three.module.js", conteudo)
+        self.assertIn("three.core.js", conteudo)
+        self.assertNotIn("three.module.min.js", conteudo)
         self.assertIn("REEL_THREEJS_ENABLED: 'true'", conteudo)
+        self.assertIn("env.DB_BASELINE != ''", conteudo)
