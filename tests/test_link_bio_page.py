@@ -1,5 +1,6 @@
 import re
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -89,6 +90,28 @@ class TestLinkBioPage(unittest.TestCase):
 
         for proibido in ("—", "–", "superpowers", "TODO", "em breve", "incrível", "imperdível", "revolucione", "eleve seu nível"):
             self.assertNotIn(proibido.lower(), conteudo.lower())
+
+    def test_sitemap_xml_descoberta_e_estrutura(self):
+        self.assertIn('rel="sitemap"', self.html)
+        self.assertIn('type="application/xml"', self.html)
+        self.assertIn('href="./sitemap.xml"', self.html)
+
+        sitemap_path = self.docs_dir / "sitemap.xml"
+        self.assertTrue(sitemap_path.is_file())
+        root = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
+        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        self.assertEqual(root.tag, "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset")
+
+        urls = root.findall("sm:url", ns)
+        self.assertEqual(len(urls), 1)
+        loc = urls[0].find("sm:loc", ns)
+        lastmod = urls[0].find("sm:lastmod", ns)
+        self.assertIsNotNone(loc)
+        self.assertIsNotNone(lastmod)
+        self.assertEqual(loc.text, "https://rdsmelobsb.github.io/bot_afiliados_magalu/")
+        self.assertRegex(lastmod.text, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertNotIn("index.html", loc.text)
+        self.assertNotIn("superpowers", loc.text)
 
 
 if __name__ == "__main__":
