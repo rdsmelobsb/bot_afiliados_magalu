@@ -113,6 +113,37 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertNotIn("index.html", loc.text)
         self.assertNotIn("superpowers", loc.text)
 
+    def test_meta_description_e_seo_onpage(self):
+        title_match = re.search(r"<title>([^<]+)</title>", self.html)
+        self.assertIsNotNone(title_match)
+        title = title_match.group(1).strip()
+        self.assertGreaterEqual(len(title), 35)
+        self.assertLessEqual(len(title), 60)
+
+        desc_match = re.search(
+            r'<meta\s+name="description"\s+content="([^"]+)"\s*/>',
+            self.html,
+        )
+        self.assertIsNotNone(desc_match)
+        desc = desc_match.group(1).strip()
+        self.assertGreaterEqual(len(desc), 140)
+        self.assertLessEqual(len(desc), 160)
+
+        for termo in ("games", "180 dias", "Mercado Livre", "Magalu", "Amazon Brasil", "grátis"):
+            self.assertIn(termo, desc)
+
+        og_desc_match = re.search(
+            r'<meta\s+property="og:description"\s+content="([^"]+)"\s*/>',
+            self.html,
+        )
+        self.assertIsNotNone(og_desc_match)
+        self.assertEqual(og_desc_match.group(1).strip(), desc)
+
+        self.assertIn('<meta property="og:site_name" content="Gamestore" />', self.html)
+        self.assertIn('<meta property="og:locale" content="pt_BR" />', self.html)
+        self.assertIn('<meta property="og:url" content="https://rdsmelobsb.github.io/bot_afiliados_magalu/" />', self.html)
+        self.assertIn('<meta name="twitter:card" content="summary" />', self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
