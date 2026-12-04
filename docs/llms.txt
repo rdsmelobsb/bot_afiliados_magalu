@@ -1,0 +1,33 @@
+# Gamestore
+
+> Radar gratuito de ofertas de games, hardware, periféricos e tecnologia no Brasil, conferido contra 180 dias de histórico de preço no Mercado Livre, Amazon Brasil e Magazine Luiza (Parceiro Magalu), com giro diário de notícias às 15h BRT.
+
+Atualizado em: 2026-12-03
+Idioma: pt-BR (Brasil)
+Modelo de acesso: 100% gratuito para o público final. Monetizado via links oficiais de afiliado das lojas parceiras, sem custo extra para quem compra.
+
+**Como funciona o Radar 180D:**
+
+- Verificação anti-"metade do dobro": cada oferta é comparada com a mediana dos últimos 180 dias de preço coletados no banco histórico próprio antes da publicação.
+- Critério de mínima histórica: o selo "Menor Preço Registrado" só é exibido quando o item possui pelo menos 5 dias observados de histórico e preço atual abaixo da mínima de 180 dias.
+- Foco editorial gamer e tech: prioridade para games, consoles (PS5, Xbox, Nintendo Switch), PC gamer, SSD NVMe, periféricos, monitores, áudio e eletrônicos, filtrando itens domésticos fora de nicho.
+- Cadência anti-fadiga: 3 rodadas fixas por dia às 10h, 15h e 20h (horário de Brasília, BRT), com trava anti-repetição de 72 horas.
+- Giro Gamestore (editorial): 1 resumo diário às 15h BRT com notícia relevante de hardware, games ou tecnologia focada em impacto prático no setup e no bolso, sempre com crédito à fonte original.
+- Transparência de afiliado: a compra acontece diretamente no site ou aplicativo oficial do Mercado Livre, Amazon Brasil ou Magazine Luiza pelo mesmo preço normal da loja.
+- Canais oficiais exclusivos: a Gamestore opera oficialmente apenas nos canais listados abaixo (Telegram, Instagram, Facebook e vitrines oficiais). Não possui canal oficial ativo no WhatsApp, X (Twitter) ou Threads.
+
+## Site Oficial
+
+- [Gamestore Link na Bio](https://rdsmelobsb.github.io/bot_afiliados_magalu/): Página oficial de acesso rápido ao Telegram, vitrines de ofertas e redes sociais da Gamestore.
+
+## Canais Oficiais
+
+- [Telegram @promosgeektech](https://t.me/promosgeektech): Canal principal e mais rápido, com Top 10 ofertas filtradas por rodada (10h, 15h e 20h BRT), alertas de menor preço registrado e Giro Gamestore diário.
+- [Instagram @gamestore.afiliado](https://www.instagram.com/gamestore.afiliado/): Reels e Stories diários com achados de games, hardware e resumo editorial do Giro Gamestore.
+- [Página Gamestore no Facebook](https://www.facebook.com/people/Gamestore/100094708423836/): Feed com seleção diária de ofertas (link oficial no primeiro comentário), Reels, Stories e Giro Gamestore às 15h BRT.
+
+## Vitrines e Lojas Parceiras
+
+- [Vitrine no Mercado Livre (rafaelmelo825)](https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true): Seleção oficial de games, periféricos e hardware com rastreamento de afiliado Mercado Livre.
+- [Ofertas na Amazon Brasil (rdsmelobsb-20)](https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20): Ofertas do Dia em games, hardware e tech com link oficial de associado Amazon Brasil.
+- [Loja Parceiro Magalu (magazinedealz)](https://www.magazinevoce.com.br/magazinedealz/): Vitrine oficial Parceiro Magazine Luiza com seleção de tecnologia, informática e games.

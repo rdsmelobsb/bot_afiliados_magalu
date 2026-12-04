@@ -46,6 +46,50 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertNotIn("—", texto_visivel)
         self.assertNotIn("–", texto_visivel)
 
+    def test_llms_txt_descoberta_no_head(self):
+        self.assertIn(
+            '<link rel="canonical" href="https://rdsmelobsb.github.io/bot_afiliados_magalu/" />',
+            self.html,
+        )
+        self.assertIn('rel="alternate"', self.html)
+        self.assertIn('type="text/markdown"', self.html)
+        self.assertIn('href="./llms.txt"', self.html)
+
+    def test_llms_txt_estrutura_e_links_oficiais(self):
+        llms_path = self.docs_dir / "llms.txt"
+        self.assertTrue(llms_path.is_file())
+        conteudo = llms_path.read_text(encoding="utf-8")
+        linhas = conteudo.splitlines()
+
+        h1_linhas = [ln for ln in linhas if ln.startswith("# ") and not ln.startswith("## ")]
+        self.assertEqual(h1_linhas, ["# Gamestore"])
+        self.assertTrue(any(ln.startswith("> ") for ln in linhas))
+        self.assertIn("Atualizado em:", conteudo)
+
+        # Na especificacao llmstxt.org, toda secao H2 deve conter apenas listas de links
+        em_secao_h2 = False
+        for ln in linhas:
+            if ln.startswith("## "):
+                em_secao_h2 = True
+                continue
+            if em_secao_h2 and ln.strip():
+                self.assertRegex(ln, r"^- \[[^\]]+\]\(https://[^)]+\): .+")
+
+        urls_obrigatorias = [
+            "https://rdsmelobsb.github.io/bot_afiliados_magalu/",
+            "https://t.me/promosgeektech",
+            "https://www.instagram.com/gamestore.afiliado/",
+            "https://www.facebook.com/people/Gamestore/100094708423836/",
+            "https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true",
+            "https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20",
+            "https://www.magazinevoce.com.br/magazinedealz/",
+        ]
+        for url in urls_obrigatorias:
+            self.assertIn(url, conteudo)
+
+        for proibido in ("—", "–", "superpowers", "TODO", "em breve", "incrível", "imperdível", "revolucione", "eleve seu nível"):
+            self.assertNotIn(proibido.lower(), conteudo.lower())
+
 
 if __name__ == "__main__":
     unittest.main()
