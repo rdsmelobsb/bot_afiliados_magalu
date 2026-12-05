@@ -3936,6 +3936,19 @@ if __name__ == "__main__":
             max_stories=2
         )
 
+        # 🛍️ VITRINE VIVA (docs/ofertas.json) — sincroniza Link na Bio com o topo do Reel/Carrossel
+        try:
+            import vitrine_generator
+            vitrine_generator.gerar_vitrine_ofertas_json(
+                oportunidades_dict=oportunidades_dict,
+                df_todos_produtos=df_produtos,
+                output_path=vitrine_generator.DEFAULT_VITRINE_PATH,
+                max_itens=15,
+                scorer_fn=lambda op: calcular_score_distribuicao(op, perfil="reels"),
+            )
+        except Exception as vit_err:
+            logging.warning(f"⚠️ Falha isolada ao atualizar Vitrine Viva (docs/ofertas.json): {vit_err}")
+
         # Atualiza o histórico de 72h no SQLite para que os próximos disparos tragam novidades
         if skus_postados:
             canais_usados = ["telegram"]

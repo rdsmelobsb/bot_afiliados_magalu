@@ -144,6 +144,43 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertIn('<meta property="og:url" content="https://rdsmelobsb.github.io/bot_afiliados_magalu/" />', self.html)
         self.assertIn('<meta name="twitter:card" content="summary" />', self.html)
 
+    def test_vitrine_viva_estrutura_filtros_ga4_produto_e_seguranca(self):
+        import json
+
+        # 1. Arquivo docs/ofertas.json existe e tem schema válido
+        ofertas_path = self.docs_dir / "ofertas.json"
+        self.assertTrue(ofertas_path.is_file())
+        dados = json.loads(ofertas_path.read_text(encoding="utf-8"))
+        for chave in ("atualizado_em", "atualizado_label", "rodada", "total_ofertas", "ofertas"):
+            self.assertIn(chave, dados)
+        self.assertIsInstance(dados["ofertas"], list)
+
+        # 2. Seção Vitrine Viva, filtros, busca e carregamento de ./ofertas.json
+        self.assertIn('id="vitrine-ofertas"', self.html)
+        self.assertIn('id="vitrine-grid"', self.html)
+        self.assertIn('id="vitrine-busca"', self.html)
+        self.assertIn('data-filtro="todas"', self.html)
+        self.assertIn('data-filtro="mercadolivre"', self.html)
+        self.assertIn('data-filtro="amazon"', self.html)
+        self.assertIn('data-filtro="magalu"', self.html)
+        self.assertIn('data-filtro="minima"', self.html)
+        self.assertIn("./ofertas.json", self.html)
+
+        # 3. Tracking GA4 por produto (click_produto + select_item + transport_type beacon)
+        self.assertIn("click_produto", self.html)
+        self.assertIn("select_item", self.html)
+        self.assertIn("filter_vitrine", self.html)
+        self.assertIn("transport_type", self.html)
+        self.assertIn("item_id", self.html)
+        self.assertIn("item_name", self.html)
+        self.assertIn("preco_atual", self.html)
+        self.assertIn("posicao", self.html)
+
+        # 4. Segurança DOM: renderização segura sem innerHTML em dados dinâmicos e checagem https://
+        self.assertIn("https://", self.html)
+        self.assertNotIn(".innerHTML =", self.html)
+        self.assertNotIn(".innerHTML=", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()

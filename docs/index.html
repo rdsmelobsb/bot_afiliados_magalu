@@ -53,12 +53,15 @@
         --bg-obsidian: #0A0B0E;
         --surface-card: #13161D;
         --surface-card-hover: #1A1F2B;
+        --surface-input: #0E1117;
         --border: rgba(255, 255, 255, 0.10);
         --border-strong: rgba(255, 255, 255, 0.18);
         --text-primary: #F5F7FA;
         --text-muted: #9AA3B2;
         --accent-volt: #D9FF00;
         --accent-volt-hover: #E5FF4D;
+        --accent-emerald: #22C55E;
+        --accent-danger: #EF4444;
         --accent-ml: #FFE600;
         --accent-amazon: #FF9900;
         --accent-magalu: #38BDF8;
@@ -101,9 +104,9 @@
 
       .page-wrap {
         width: 100%;
-        max-width: 480px;
+        max-width: 540px;
         margin: 0 auto;
-        padding: 18px 16px 36px;
+        padding: 18px 16px 40px;
         display: flex;
         flex-direction: column;
         gap: 16px;
@@ -141,6 +144,7 @@
 
       .masthead-time {
         font-variant-numeric: tabular-nums;
+        color: var(--accent-volt);
       }
 
       .hero {
@@ -151,8 +155,8 @@
       }
 
       .avatar-ring {
-        width: 80px;
-        height: 80px;
+        width: 72px;
+        height: 72px;
         border-radius: 50%;
         padding: 2px;
         background: linear-gradient(135deg, var(--accent-volt), var(--accent-magalu));
@@ -177,7 +181,7 @@
 
       .hero-title {
         font-family: var(--font-display);
-        font-size: 32px;
+        font-size: 30px;
         font-weight: 900;
         line-height: 1;
         letter-spacing: 0.02em;
@@ -191,8 +195,8 @@
       }
 
       .hero-desc {
-        margin-top: 4px;
-        font-size: 13px;
+        margin-top: 3px;
+        font-size: 12.5px;
         line-height: 1.38;
         color: var(--text-muted);
       }
@@ -201,20 +205,21 @@
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 8px;
+        margin-top: 14px;
       }
 
       .fact-box {
         background: var(--surface-card);
         border: 1px solid var(--border);
         border-radius: 12px;
-        padding: 10px 8px;
+        padding: 9px 8px;
         text-align: center;
       }
 
       .fact-value {
         display: block;
         font-family: var(--font-display);
-        font-size: 18px;
+        font-size: 17px;
         font-weight: 800;
         line-height: 1.1;
         color: var(--text-primary);
@@ -229,10 +234,358 @@
         color: var(--text-muted);
       }
 
+      .telegram-hero-wrap {
+        margin-top: 14px;
+      }
+
+      .section-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 22px;
+        margin-bottom: 10px;
+      }
+
+      .section-title {
+        font-family: var(--font-display);
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-primary);
+      }
+
+      .section-meta {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--accent-volt);
+        background: rgba(217, 255, 0, 0.09);
+        border: 1px solid rgba(217, 255, 0, 0.25);
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* Vitrine Viva */
+      .vitrine-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .vitrine-search {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-input);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        font-size: 13px;
+        outline: none;
+        transition: border-color 160ms ease;
+      }
+
+      .vitrine-search::placeholder {
+        color: var(--text-muted);
+      }
+
+      .vitrine-search:focus-visible {
+        outline: 2px solid var(--accent-volt);
+        outline-offset: 2px;
+        border-color: var(--accent-volt);
+      }
+
+      .filter-bar {
+        display: flex;
+        gap: 7px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+
+      .filter-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .filter-pill {
+        flex-shrink: 0;
+        min-height: 36px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-card);
+        color: var(--text-muted);
+        font-family: var(--font-body);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .filter-pill:hover {
+        color: var(--text-primary);
+        border-color: var(--accent-volt);
+      }
+
+      .filter-pill.is-active {
+        background: var(--accent-volt);
+        border-color: var(--accent-volt);
+        color: #0A0B0E;
+        font-weight: 700;
+      }
+
+      .filter-pill:focus-visible,
+      .deal-cta:focus-visible,
+      .link-card:focus-visible,
+      .copy-btn:focus-visible {
+        outline: 2px solid var(--accent-volt);
+        outline-offset: 3px;
+      }
+
+      .vitrine-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+
+      .deal-card {
+        display: grid;
+        grid-template-columns: 88px 1fr;
+        gap: 12px;
+        padding: 12px;
+        border-radius: var(--radius-card);
+        background: var(--surface-card);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent-volt);
+        transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease;
+      }
+
+      .deal-card:hover {
+        background: var(--surface-card-hover);
+        border-color: var(--border-strong);
+        transform: translateY(-1px);
+      }
+
+      .deal-card--mercadolivre {
+        border-left-color: var(--accent-ml);
+      }
+
+      .deal-card--amazon {
+        border-left-color: var(--accent-amazon);
+      }
+
+      .deal-card--magalu {
+        border-left-color: var(--accent-magalu);
+      }
+
+      .deal-thumb {
+        width: 88px;
+        height: 88px;
+        border-radius: 12px;
+        background: #FFFFFF;
+        padding: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        align-self: center;
+      }
+
+      .deal-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+
+      .deal-thumb-fallback {
+        font-family: var(--font-display);
+        font-size: 13px;
+        font-weight: 800;
+        color: #1E293B;
+        text-align: center;
+        line-height: 1.1;
+        text-transform: uppercase;
+      }
+
+      .deal-body {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .deal-badges {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .deal-store {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-family: var(--font-display);
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .deal-store--mercadolivre {
+        background: var(--accent-ml);
+        color: #0A0B0E;
+      }
+
+      .deal-store--amazon {
+        background: var(--accent-amazon);
+        color: #0A0B0E;
+      }
+
+      .deal-store--magalu {
+        background: var(--accent-magalu);
+        color: #0A0B0E;
+      }
+
+      .deal-tag {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-family: var(--font-display);
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .deal-tag--minima {
+        background: rgba(34, 197, 94, 0.16);
+        color: #4ADE80;
+        border: 1px solid rgba(34, 197, 94, 0.45);
+      }
+
+      .deal-tag--off {
+        background: rgba(239, 68, 68, 0.18);
+        color: #FCA5A5;
+        border: 1px solid rgba(239, 68, 68, 0.45);
+      }
+
+      .deal-title {
+        font-size: 13.5px;
+        font-weight: 700;
+        line-height: 1.28;
+        color: var(--text-primary);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .deal-footer {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: auto;
+        flex-wrap: wrap;
+      }
+
+      .deal-price-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .deal-old-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .deal-old-price {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        text-decoration: line-through;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .deal-savings {
+        font-size: 11px;
+        font-weight: 700;
+        color: #4ADE80;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .deal-price {
+        font-family: var(--font-display);
+        font-size: 26px;
+        font-weight: 900;
+        line-height: 1;
+        color: var(--accent-volt);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .deal-cta {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        min-height: 38px;
+        padding: 8px 13px;
+        border-radius: 10px;
+        background: var(--accent-volt);
+        color: #0A0B0E;
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: background-color 150ms ease, transform 150ms ease;
+      }
+
+      .deal-cta:hover {
+        background: var(--accent-volt-hover);
+      }
+
+      .vitrine-empty {
+        padding: 18px 16px;
+        border-radius: var(--radius-card);
+        background: var(--surface-card);
+        border: 1px dashed var(--border-strong);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .vitrine-empty-title {
+        font-family: var(--font-display);
+        font-size: 19px;
+        font-weight: 800;
+        color: var(--text-primary);
+        text-transform: uppercase;
+      }
+
+      .vitrine-empty-sub {
+        font-size: 12.5px;
+        line-height: 1.4;
+        color: var(--text-muted);
+      }
+
+      /* Links Oficiais */
       .links-nav {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 11px;
       }
 
       .link-card {
@@ -240,8 +593,8 @@
         display: flex;
         align-items: center;
         gap: 14px;
-        min-height: 66px;
-        padding: 13px 16px;
+        min-height: 64px;
+        padding: 12px 15px;
         border-radius: var(--radius-card);
         background: var(--surface-card);
         border: 1px solid var(--border);
@@ -261,14 +614,8 @@
         transform: translateY(0);
       }
 
-      .link-card:focus-visible,
-      .copy-btn:focus-visible {
-        outline: 2px solid var(--accent-volt);
-        outline-offset: 3px;
-      }
-
       .link-card--primary {
-        min-height: 78px;
+        min-height: 76px;
         background: var(--accent-volt);
         border-color: var(--accent-volt);
         color: #0A0B0E;
@@ -352,7 +699,7 @@
 
       .card-title {
         font-family: var(--font-display);
-        font-size: 21px;
+        font-size: 20px;
         font-weight: 800;
         line-height: 1.08;
         letter-spacing: 0.01em;
@@ -424,7 +771,7 @@
       }
 
       .site-footer {
-        margin-top: 4px;
+        margin-top: 8px;
         padding-top: 14px;
         border-top: 1px solid var(--border);
         text-align: center;
@@ -447,29 +794,36 @@
       .stagger-item {
         animation: riseIn 260ms ease both;
       }
-      .stagger-item:nth-child(2) {
-        animation-delay: 45ms;
-      }
-      .stagger-item:nth-child(3) {
-        animation-delay: 90ms;
-      }
-      .stagger-item:nth-child(4) {
-        animation-delay: 135ms;
-      }
-      .stagger-item:nth-child(5) {
-        animation-delay: 180ms;
-      }
 
       @media (prefers-reduced-motion: reduce) {
         .stagger-item {
           animation: none;
         }
         .link-card,
+        .deal-card,
+        .deal-cta,
+        .filter-pill,
         .copy-btn {
           transition: none;
         }
-        .link-card:hover {
+        .link-card:hover,
+        .deal-card:hover {
           transform: none;
+        }
+      }
+
+      @media (max-width: 390px) {
+        .deal-card {
+          grid-template-columns: 74px 1fr;
+          gap: 10px;
+          padding: 10px;
+        }
+        .deal-thumb {
+          width: 74px;
+          height: 74px;
+        }
+        .deal-price {
+          font-size: 23px;
         }
       }
     </style>
@@ -483,7 +837,7 @@
           <span class="masthead-dot" aria-hidden="true"></span>
           <span>GAMESTORE / RADAR 180D</span>
         </span>
-        <span class="masthead-time">3x ao dia</span>
+        <span class="masthead-time" id="vitrine-updated">3x ao dia</span>
       </header>
 
       <main>
@@ -493,8 +847,8 @@
               class="avatar-img"
               src="./assets/logo-gamestore.png"
               alt="Logo oficial da Gamestore"
-              width="80"
-              height="80"
+              width="72"
+              height="72"
             />
           </div>
           <div class="hero-text">
@@ -506,7 +860,7 @@
           </div>
         </section>
 
-        <section class="facts-strip" aria-label="Resumo do radar" style="margin-top: 16px;">
+        <section class="facts-strip" aria-label="Resumo do radar">
           <div class="fact-box">
             <span class="fact-value">180 dias</span>
             <span class="fact-label">Histórico de preço</span>
@@ -521,7 +875,7 @@
           </div>
         </section>
 
-        <nav class="links-nav" aria-label="Links oficiais da Gamestore" style="margin-top: 16px;">
+        <div class="telegram-hero-wrap">
           <a
             class="link-card link-card--primary stagger-item"
             data-destino="telegram"
@@ -539,11 +893,11 @@
             </span>
             <span class="card-content">
               <span class="card-top-row">
-                <span class="card-badge">MAIS RÁPIDO</span>
+                <span class="card-badge">ALERTAS GRÁTIS</span>
               </span>
               <span class="card-title">Entrar no Telegram @promosgeektech</span>
               <span class="card-sub">
-                Top 10 ofertas por rodada e alertas de menor preço registrado.
+                Receba os achados em tempo real antes do estoque ou preço mudar.
               </span>
             </span>
             <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -551,121 +905,162 @@
               <path d="M7 7h10v10"></path>
             </svg>
           </a>
-
-          <a
-            class="link-card link-card--ml stagger-item"
-            data-destino="mercadolivre"
-            href="https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span class="card-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFE600" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
-                <path d="M3 6h18"></path>
-                <path d="M16 10a4 4 0 0 1-8 0"></path>
-              </svg>
-            </span>
-            <span class="card-content">
-              <span class="card-title">Vitrine no Mercado Livre</span>
-              <span class="card-sub">
-                Seleção de games, periféricos e hardware em rafaelmelo825.
-              </span>
-            </span>
-            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7"></path>
-              <path d="M7 7h10v10"></path>
-            </svg>
-          </a>
-
-          <a
-            class="link-card link-card--amazon stagger-item"
-            data-destino="amazon"
-            href="https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span class="card-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9900" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
-                <path d="m3.3 7 8.7 5 8.7-5"></path>
-                <path d="M12 22V12"></path>
-              </svg>
-            </span>
-            <span class="card-content">
-              <span class="card-title">Ofertas na Amazon Brasil</span>
-              <span class="card-sub">
-                Ofertas do Dia em games, hardware e tech com envio rápido.
-              </span>
-            </span>
-            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7"></path>
-              <path d="M7 7h10v10"></path>
-            </svg>
-          </a>
-
-          <a
-            class="link-card link-card--magalu stagger-item"
-            data-destino="magalu"
-            href="https://www.magazinevoce.com.br/magazinedealz/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span class="card-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
-                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
-                <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"></path>
-                <path d="M2 7h20"></path>
-              </svg>
-            </span>
-            <span class="card-content">
-              <span class="card-title">Loja Parceiro Magalu</span>
-              <span class="card-sub">
-                Ofertas direto na vitrine oficial magazinedealz.
-              </span>
-            </span>
-            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7"></path>
-              <path d="M7 7h10v10"></path>
-            </svg>
-          </a>
-
-          <a
-            class="link-card link-card--fb stagger-item"
-            data-destino="facebook"
-            href="https://www.facebook.com/people/Gamestore/100094708423836/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span class="card-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F8CFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
-              </svg>
-            </span>
-            <span class="card-content">
-              <span class="card-title">Página Gamestore no Facebook</span>
-              <span class="card-sub">
-                Reels, Stories e o Giro Gamestore de notícias às 15h.
-              </span>
-            </span>
-            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7"></path>
-              <path d="M7 7h10v10"></path>
-            </svg>
-          </a>
-        </nav>
-
-        <div style="margin-top: 12px;">
-          <button type="button" class="copy-btn" id="copy-handle-btn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
-              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
-            </svg>
-            <span id="copy-handle-label">Copiar @promosgeektech</span>
-          </button>
-          <span class="sr-only" id="copy-live" aria-live="polite"></span>
         </div>
+
+        <section id="vitrine-ofertas" aria-label="Vitrine Viva dos Achados do Dia">
+          <div class="section-header">
+            <h2 class="section-title">Achados do Dia</h2>
+            <span class="section-meta" id="vitrine-count">Carregando radar...</span>
+          </div>
+
+          <div class="vitrine-controls">
+            <label for="vitrine-busca" class="sr-only">Buscar oferta na vitrine</label>
+            <input
+              id="vitrine-busca"
+              class="vitrine-search"
+              type="search"
+              placeholder="Buscar produto do Reel ou Carrossel (ex: PS5, SSD, fone)..."
+              autocomplete="off"
+            />
+            <div class="filter-bar" role="group" aria-label="Filtrar achados por loja">
+              <button type="button" class="filter-pill is-active" data-filtro="todas" aria-pressed="true">Todas</button>
+              <button type="button" class="filter-pill" data-filtro="mercadolivre" aria-pressed="false">Mercado Livre</button>
+              <button type="button" class="filter-pill" data-filtro="amazon" aria-pressed="false">Amazon BR</button>
+              <button type="button" class="filter-pill" data-filtro="magalu" aria-pressed="false">Magalu</button>
+              <button type="button" class="filter-pill" data-filtro="minima" aria-pressed="false">Menor 180D</button>
+            </div>
+          </div>
+
+          <div id="vitrine-grid" class="vitrine-grid" aria-live="polite">
+            <div class="vitrine-empty">
+              <p class="vitrine-empty-title">Carregando achados da rodada</p>
+              <p class="vitrine-empty-sub">Buscando ofertas verificadas do Radar 180d.</p>
+            </div>
+          </div>
+        </section>
+
+        <section aria-label="Vitrines oficiais e redes">
+          <div class="section-header">
+            <h2 class="section-title">Vitrines Oficiais</h2>
+            <span class="section-meta">3 lojas parceiras</span>
+          </div>
+
+          <nav class="links-nav" aria-label="Links oficiais da Gamestore">
+            <a
+              class="link-card link-card--ml stagger-item"
+              data-destino="mercadolivre"
+              href="https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="card-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFE600" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+                  <path d="M3 6h18"></path>
+                  <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+              </span>
+              <span class="card-content">
+                <span class="card-title">Vitrine no Mercado Livre</span>
+                <span class="card-sub">
+                  Seleção de games, periféricos e hardware em rafaelmelo825.
+                </span>
+              </span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+
+            <a
+              class="link-card link-card--amazon stagger-item"
+              data-destino="amazon"
+              href="https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="card-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9900" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                  <path d="m3.3 7 8.7 5 8.7-5"></path>
+                  <path d="M12 22V12"></path>
+                </svg>
+              </span>
+              <span class="card-content">
+                <span class="card-title">Ofertas na Amazon Brasil</span>
+                <span class="card-sub">
+                  Ofertas do Dia em games, hardware e tech com envio rápido.
+                </span>
+              </span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+
+            <a
+              class="link-card link-card--magalu stagger-item"
+              data-destino="magalu"
+              href="https://www.magazinevoce.com.br/magazinedealz/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="card-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
+                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                  <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"></path>
+                  <path d="M2 7h20"></path>
+                </svg>
+              </span>
+              <span class="card-content">
+                <span class="card-title">Loja Parceiro Magalu</span>
+                <span class="card-sub">
+                  Ofertas direto na vitrine oficial magazinedealz.
+                </span>
+              </span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+
+            <a
+              class="link-card link-card--fb stagger-item"
+              data-destino="facebook"
+              href="https://www.facebook.com/people/Gamestore/100094708423836/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="card-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F8CFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
+                </svg>
+              </span>
+              <span class="card-content">
+                <span class="card-title">Página Gamestore no Facebook</span>
+                <span class="card-sub">
+                  Reels, Stories e o Giro Gamestore de notícias às 15h.
+                </span>
+              </span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+          </nav>
+
+          <div style="margin-top: 12px;">
+            <button type="button" class="copy-btn" id="copy-handle-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <span id="copy-handle-label">Copiar @promosgeektech</span>
+            </button>
+            <span class="sr-only" id="copy-live" aria-live="polite"></span>
+          </div>
+        </section>
       </main>
 
       <footer class="site-footer">
@@ -681,60 +1076,342 @@
         const handle = "@promosgeektech";
         let timerId = null;
 
+        function trackEvent(eventName, params) {
+          if (typeof window.gtag === "function") {
+            window.gtag("event", eventName, Object.assign({ transport_type: "beacon" }, params || {}));
+          }
+        }
+
+        function isSafeHttpsUrl(rawUrl) {
+          if (typeof rawUrl !== "string") return false;
+          const trimmed = rawUrl.trim();
+          if (!trimmed.startsWith("https://")) return false;
+          try {
+            const parsed = new URL(trimmed);
+            return parsed.protocol === "https:";
+          } catch (_) {
+            return false;
+          }
+        }
+
+        function formatBrl(value) {
+          const num = Number(value || 0);
+          return "R$ " + num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function normalizeSearch(str) {
+          return String(str || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+        }
+
+        // Tracking nos links oficiais fixos
         document.querySelectorAll("a[data-destino]").forEach(function (link) {
           link.addEventListener("click", function () {
-            if (typeof window.gtag === "function") {
-              window.gtag("event", "click_destino", {
-                destino: link.getAttribute("data-destino"),
-                link_url: link.getAttribute("href"),
-              });
-            }
+            trackEvent("click_destino", {
+              destino: link.getAttribute("data-destino"),
+              link_url: link.getAttribute("href"),
+            });
           });
         });
 
-        if (!btn || !label) return;
+        // Botao copiar @promosgeektech
+        if (btn && label) {
+          btn.addEventListener("click", async function () {
+            let ok = false;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              try {
+                await navigator.clipboard.writeText(handle);
+                ok = true;
+              } catch (_) {
+                ok = false;
+              }
+            }
+            if (!ok) {
+              const ta = document.createElement("textarea");
+              ta.value = handle;
+              ta.setAttribute("readonly", "");
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              try {
+                ok = document.execCommand("copy");
+              } catch (_) {
+                ok = false;
+              }
+              document.body.removeChild(ta);
+            }
 
-        btn.addEventListener("click", async function () {
-          let ok = false;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            try {
-              await navigator.clipboard.writeText(handle);
-              ok = true;
-            } catch (_) {
-              ok = false;
+            btn.classList.add("is-copied");
+            trackEvent("copy_handle", { handle: handle });
+            label.textContent = ok ? "Copiado: @promosgeektech" : "Canal: @promosgeektech";
+            if (live) {
+              live.textContent = label.textContent;
+            }
+            if (timerId) clearTimeout(timerId);
+            timerId = setTimeout(function () {
+              btn.classList.remove("is-copied");
+              label.textContent = "Copiar @promosgeektech";
+              if (live) live.textContent = "";
+            }, 2600);
+          });
+        }
+
+        // Vitrine Viva (./ofertas.json) + GA4 por produto
+        const gridEl = document.getElementById("vitrine-grid");
+        const countEl = document.getElementById("vitrine-count");
+        const updatedEl = document.getElementById("vitrine-updated");
+        const searchEl = document.getElementById("vitrine-busca");
+        const filterButtons = Array.prototype.slice.call(document.querySelectorAll(".filter-pill[data-filtro]"));
+
+        let todasOfertas = [];
+        let filtroAtivo = "todas";
+        let termoBusca = "";
+
+        function storeLabel(slug, loja) {
+          if (slug === "mercadolivre") return "Mercado Livre";
+          if (slug === "amazon") return "Amazon BR";
+          if (slug === "magalu") return "Magalu";
+          return String(loja || "Loja oficial");
+        }
+
+        function renderEmptyState(titleText, subText) {
+          const box = document.createElement("div");
+          box.className = "vitrine-empty";
+          const t = document.createElement("p");
+          t.className = "vitrine-empty-title";
+          t.textContent = titleText;
+          const s = document.createElement("p");
+          s.className = "vitrine-empty-sub";
+          s.textContent = subText;
+          box.appendChild(t);
+          box.appendChild(s);
+          gridEl.replaceChildren(box);
+        }
+
+        function createDealCard(oferta) {
+          const slug = ["mercadolivre", "amazon", "magalu"].indexOf(oferta.loja_slug) >= 0 ? oferta.loja_slug : "mercadolivre";
+          const card = document.createElement("article");
+          card.className = "deal-card deal-card--" + slug;
+
+          // Thumbnail em palco branco com fallback limpo
+          const thumbWrap = document.createElement("div");
+          thumbWrap.className = "deal-thumb";
+
+          function mountThumbFallback() {
+            const fb = document.createElement("span");
+            fb.className = "deal-thumb-fallback";
+            fb.textContent = storeLabel(slug, oferta.loja);
+            thumbWrap.replaceChildren(fb);
+          }
+
+          if (isSafeHttpsUrl(oferta.imagem_url)) {
+            const img = document.createElement("img");
+            img.src = oferta.imagem_url;
+            img.alt = String(oferta.titulo || oferta.nome_produto || "Produto em oferta");
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.addEventListener("error", mountThumbFallback);
+            thumbWrap.appendChild(img);
+          } else {
+            mountThumbFallback();
+          }
+
+          const body = document.createElement("div");
+          body.className = "deal-body";
+
+          // Badges de loja + destaque factual
+          const badges = document.createElement("div");
+          badges.className = "deal-badges";
+
+          const stBadge = document.createElement("span");
+          stBadge.className = "deal-store deal-store--" + slug;
+          stBadge.textContent = storeLabel(slug, oferta.loja);
+          badges.appendChild(stBadge);
+
+          if (oferta.menor_preco_historico === true) {
+            const minTag = document.createElement("span");
+            minTag.className = "deal-tag deal-tag--minima";
+            minTag.textContent = "Menor 180d";
+            badges.appendChild(minTag);
+          } else if (Number(oferta.desconto_percent || 0) >= 5) {
+            const offTag = document.createElement("span");
+            offTag.className = "deal-tag deal-tag--off";
+            offTag.textContent = "-" + Math.round(Number(oferta.desconto_percent)) + "% OFF";
+            badges.appendChild(offTag);
+          }
+
+          const titleEl = document.createElement("h3");
+          titleEl.className = "deal-title";
+          titleEl.textContent = String(oferta.titulo || oferta.nome_produto || "Achado Gamestore");
+
+          const footer = document.createElement("div");
+          footer.className = "deal-footer";
+
+          const priceGroup = document.createElement("div");
+          priceGroup.className = "deal-price-group";
+
+          if (oferta.economia_relevante === true && Number(oferta.preco_referencia || 0) > Number(oferta.preco_atual || 0)) {
+            const oldRow = document.createElement("div");
+            oldRow.className = "deal-old-row";
+
+            const oldPrice = document.createElement("span");
+            oldPrice.className = "deal-old-price";
+            oldPrice.textContent = "De " + formatBrl(oferta.preco_referencia);
+            oldRow.appendChild(oldPrice);
+
+            if (Number(oferta.economia_reais || 0) >= 10) {
+              const savEl = document.createElement("span");
+              savEl.className = "deal-savings";
+              savEl.textContent = "Economize " + formatBrl(oferta.economia_reais);
+              oldRow.appendChild(savEl);
+            }
+            priceGroup.appendChild(oldRow);
+          }
+
+          const priceEl = document.createElement("span");
+          priceEl.className = "deal-price";
+          priceEl.textContent = formatBrl(oferta.preco_atual);
+          priceGroup.appendChild(priceEl);
+
+          const cta = document.createElement("a");
+          cta.className = "deal-cta";
+          cta.href = oferta.url_afiliado;
+          cta.target = "_blank";
+          cta.rel = "noopener noreferrer";
+          cta.textContent = "Ver oferta ->";
+          cta.setAttribute("aria-label", "Ver oferta de " + String(oferta.titulo || oferta.nome_produto || "produto") + " na loja oficial");
+          cta.addEventListener("click", function () {
+            const precoNum = Number(oferta.preco_atual || 0);
+            const posNum = Number(oferta.posicao || 0);
+            const descNum = Number(oferta.desconto_percent || 0);
+            trackEvent("click_produto", {
+              item_id: String(oferta.id || ""),
+              item_name: String(oferta.titulo || oferta.nome_produto || ""),
+              loja: String(oferta.loja || ""),
+              categoria: String(oferta.categoria || ""),
+              preco_atual: precoNum,
+              desconto_percent: descNum,
+              menor_preco_historico: Boolean(oferta.menor_preco_historico),
+              posicao: posNum,
+              link_url: oferta.url_afiliado,
+            });
+            trackEvent("select_item", {
+              item_list_id: "vitrine_achados_dia",
+              item_list_name: "Vitrine Viva Achados do Dia",
+              items: [
+                {
+                  item_id: String(oferta.id || ""),
+                  item_name: String(oferta.titulo || oferta.nome_produto || ""),
+                  affiliation: String(oferta.loja || ""),
+                  item_category: String(oferta.categoria || ""),
+                  price: precoNum,
+                  index: posNum,
+                },
+              ],
+            });
+          });
+
+          footer.appendChild(priceGroup);
+          footer.appendChild(cta);
+
+          body.appendChild(badges);
+          body.appendChild(titleEl);
+          body.appendChild(footer);
+
+          card.appendChild(thumbWrap);
+          card.appendChild(body);
+          return card;
+        }
+
+        function renderVitrine() {
+          if (!gridEl) return;
+          const buscaNorm = normalizeSearch(termoBusca.trim());
+          const filtradas = todasOfertas.filter(function (item) {
+            if (!isSafeHttpsUrl(item.url_afiliado)) return false;
+            if (filtroAtivo === "minima" && item.menor_preco_historico !== true) return false;
+            if (filtroAtivo !== "todas" && filtroAtivo !== "minima" && item.loja_slug !== filtroAtivo) return false;
+            if (buscaNorm) {
+              const alvo = normalizeSearch((item.titulo || "") + " " + (item.nome_produto || "") + " " + (item.categoria || "") + " " + (item.loja || ""));
+              if (alvo.indexOf(buscaNorm) === -1) return false;
+            }
+            return true;
+          });
+
+          if (countEl) {
+            if (todasOfertas.length === 0) {
+              countEl.textContent = "Rodadas 10h, 15h e 20h";
+            } else {
+              countEl.textContent = filtradas.length + (filtradas.length === 1 ? " oferta ativa" : " ofertas ativas");
             }
           }
-          if (!ok) {
-            const ta = document.createElement("textarea");
-            ta.value = handle;
-            ta.setAttribute("readonly", "");
-            ta.style.position = "fixed";
-            ta.style.opacity = "0";
-            document.body.appendChild(ta);
-            ta.select();
-            try {
-              ok = document.execCommand("copy");
-            } catch (_) {
-              ok = false;
-            }
-            document.body.removeChild(ta);
+
+          if (todasOfertas.length === 0) {
+            renderEmptyState(
+              "Aguardando a próxima rodada do radar",
+              "Os achados entram automaticamente às 10h, 15h e 20h BRT. Enquanto isso, entre no Telegram @promosgeektech ou acesse as vitrines oficiais abaixo."
+            );
+            return;
           }
 
-          btn.classList.add("is-copied");
-          if (typeof window.gtag === "function") {
-            window.gtag("event", "copy_handle", { handle: handle });
+          if (filtradas.length === 0) {
+            renderEmptyState(
+              "Nenhum achado para esse filtro",
+              "Limpe a busca ou selecione Todas para ver os produtos desta rodada."
+            );
+            return;
           }
-          label.textContent = ok ? "Copiado: @promosgeektech" : "Canal: @promosgeektech";
-          if (live) {
-            live.textContent = label.textContent;
-          }
-          if (timerId) clearTimeout(timerId);
-          timerId = setTimeout(function () {
-            btn.classList.remove("is-copied");
-            label.textContent = "Copiar @promosgeektech";
-            if (live) live.textContent = "";
-          }, 2600);
+
+          const frag = document.createDocumentFragment();
+          filtradas.forEach(function (item) {
+            frag.appendChild(createDealCard(item));
+          });
+          gridEl.replaceChildren(frag);
+        }
+
+        filterButtons.forEach(function (pill) {
+          pill.addEventListener("click", function () {
+            filtroAtivo = pill.getAttribute("data-filtro") || "todas";
+            filterButtons.forEach(function (other) {
+              const ativo = other === pill;
+              other.classList.toggle("is-active", ativo);
+              other.setAttribute("aria-pressed", ativo ? "true" : "false");
+            });
+            trackEvent("filter_vitrine", { filtro: filtroAtivo });
+            renderVitrine();
+          });
         });
+
+        if (searchEl) {
+          searchEl.addEventListener("input", function () {
+            termoBusca = searchEl.value || "";
+            renderVitrine();
+          });
+        }
+
+        async function carregarVitrine() {
+          try {
+            const resp = await fetch("./ofertas.json", { cache: "no-store" });
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+            const dados = await resp.json();
+            todasOfertas = Array.isArray(dados && dados.ofertas) ? dados.ofertas : [];
+            if (updatedEl && dados && typeof dados.atualizado_label === "string" && dados.atualizado_label.trim()) {
+              updatedEl.textContent = dados.atualizado_label.trim();
+            }
+            renderVitrine();
+          } catch (_) {
+            todasOfertas = [];
+            if (countEl) countEl.textContent = "Vitrines oficiais abaixo";
+            renderEmptyState(
+              "Vitrine temporariamente indisponível",
+              "Acesse os achados ao vivo no Telegram @promosgeektech ou abra diretamente as vitrines parceiras abaixo."
+            );
+          }
+        }
+
+        carregarVitrine();
       })();
     </script>
   </body>
