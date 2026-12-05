@@ -334,6 +334,120 @@ def _centralizar_texto(draw, y, texto, fonte, cor, largura=WIDTH):
     return x, y, tw, th
 
 
+def economia_eh_relevante(preco_atual, ref_preco, min_pct=5.0, min_reais=15.0):
+    """
+    Valida se a economia entre `ref_preco` e `preco_atual` é relevante o suficiente para
+    ser anunciada como oferta (barra casos como R$ 45 em produto de R$ 6.266 = 0,73%).
+    Retorna `(eh_relevante, economia_reais, economia_pct)`.
+    """
+    try:
+        atual = float(preco_atual or 0.0)
+        ref = float(ref_preco or 0.0)
+    except (TypeError, ValueError):
+        return False, 0.0, 0.0
+    if atual <= 0.0 or ref <= atual:
+        return False, 0.0, 0.0
+    eco = round(ref - atual, 2)
+    pct = round((eco / ref) * 100.0, 2)
+    eh_relevante = (pct >= float(min_pct)) and (eco >= float(min_reais) or pct >= 10.0)
+    return eh_relevante, eco, pct
+
+
+def _ajustar_fonte_para_largura(draw, texto, tam_max, max_width, bold=True, tam_min=14):
+    """Reduz gradualmente o tamanho da fonte até caber estritamente em `max_width` pixels."""
+    alvo_w = max(20, int(max_width))
+    t_max = max(int(tam_min), int(tam_max))
+    t_min = max(8, int(tam_min))
+    tamanhos = list(range(t_max, t_min - 1, -2))
+    if tamanhos[-1] != t_min:
+        tamanhos.append(t_min)
+
+    fonte_sel = _carregar_fonte(t_min, bold=bold)
+    tw_sel, th_sel = 0, 0
+    for tam in tamanhos:
+        cand = _carregar_fonte(tam, bold=bold)
+        bb = draw.textbbox((0, 0), texto, font=cand)
+        tw = bb[2] - bb[0]
+        th = bb[3] - bb[1]
+        fonte_sel, tw_sel, th_sel = cand, tw, th
+        if tw <= alvo_w:
+            return fonte_sel, tw_sel, th_sel
+    return fonte_sel, tw_sel, th_sel
+
+
+def _desenhar_texto_centralizado_fit(
+    draw,
+    box_x,
+    box_y,
+    box_w,
+    box_h,
+    texto,
+    tam_max,
+    cor,
+    bold=True,
+    pad_x=32,
+    tam_min=14,
+):
+    """Desenha texto centralizado horizontal e verticalmente dentro de uma caixa com auto-fit garantido."""
+    max_w = max(30, int(box_w) - int(pad_x) * 2)
+    fonte, _, _ = _ajustar_fonte_para_largura(
+        draw, texto, tam_max=tam_max, max_width=max_w, bold=bold, tam_min=tam_min
+    )
+    bb = draw.textbbox((0, 0), texto, font=fonte)
+    tw = bb[2] - bb[0]
+    th = bb[3] - bb[1]
+    tx = int(box_x) + (int(box_w) - tw) // 2 - bb[0]
+    ty = int(box_y) + (int(box_h) - th) // 2 - bb[1]
+    draw.text((tx, ty), texto, font=fonte, fill=cor)
+    return tx, ty, tw, th, fonte
+
+
+def _quebrar_texto_por_px(draw, texto, fonte, max_width, max_linhas=2):
+    """Quebra texto palavra a palavra medindo largura real em pixels via textbbox (com reticências se exceder)."""
+    alvo_w = max(40, int(max_width))
+    limpo = re.sub(r"\s+", " ", str(texto or "")).strip()
+    if not limpo:
+        return []
+
+    def _medir(s):
+        bb = draw.textbbox((0, 0), s, font=fonte)
+        return bb[2] - bb[0]
+
+    def _truncar_elipse(s):
+        if _medir(s) <= alvo_w:
+            return s
+        base = s.rstrip(" .,-–—")
+        while base and _medir(base + "…") > alvo_w:
+            base = base[:-1].rstrip()
+        return (base + "…") if base else "…"
+
+    palavras = limpo.split()
+    linhas = []
+    atual = ""
+    i = 0
+    while i < len(palavras):
+        pal = palavras[i]
+        candidato = f"{atual} {pal}".strip() if atual else pal
+        if _medir(candidato) <= alvo_w:
+            atual = candidato
+            i += 1
+        elif not atual:
+            linhas.append(_truncar_elipse(pal))
+            i += 1
+            if len(linhas) >= max_linhas:
+                return linhas
+        else:
+            if len(linhas) + 1 >= max_linhas:
+                restante = " ".join([atual] + palavras[i:])
+                linhas.append(_truncar_elipse(restante))
+                return linhas
+            linhas.append(atual)
+            atual = ""
+    if atual and len(linhas) < max_linhas:
+        linhas.append(_truncar_elipse(atual))
+    return linhas[:max_linhas]
+
+
 def escolher_variante_visual_rodada(agora=None, indice=0):
     """
     Alterna determinística e equilibradamente entre 'light' (Off-White Studio) e 'dark' (Vibrant Store)
@@ -643,16 +757,16 @@ def gerar_card_vertical_9x16(
         draw.rounded_rectangle([dx, dy, dx + dw, dy + dh], radius=14, fill=cor_danger)
         draw.text((dx + 23, dy + 11), texto_disc, font=f_disc, fill=(255, 255, 255))
 
-    # 4. Título do Produto (alinhado à esquerda, até 2 linhas limpas)
+    # 4. Título do Produto (alinhado à esquerda, até 2 linhas limpas com quebra por pixels)
     f_title = _carregar_fonte(44, bold=True)
-    linhas_titulo = textwrap.wrap(titulo, width=32)[:2]
+    linhas_titulo = _quebrar_texto_por_px(draw, titulo, f_title, inner_w, max_linhas=2)
     y_curr = box_y + box_h + 36
     for linha in linhas_titulo:
         draw.text((pad_x, y_curr), linha, font=f_title, fill=cor_text)
         tb_l = draw.textbbox((0, 0), linha, font=f_title)
         y_curr += (tb_l[3] - tb_l[1]) + 14
 
-    # 5. Painel de Preço (#13161D) + Economia Real em Reais
+    # 5. Painel de Preço (#13161D) + Economia Real em Reais (somente quando >= 5%)
     panel_y = y_curr + 22
     panel_h = 228
     draw.rounded_rectangle(
@@ -661,9 +775,9 @@ def gerar_card_vertical_9x16(
     )
 
     inner_px = pad_x + 34
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    eco_9x16_ok, economia_f, _ = economia_eh_relevante(preco_atual, preco_antigo)
+    if eco_9x16_ok:
         preco_antigo_f = float(preco_antigo)
-        economia_f = preco_antigo_f - preco_atual
         f_old = _carregar_fonte(36, bold=True)
         txt_old = f"DE R$ {preco_antigo_f:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         ob = draw.textbbox((0, 0), txt_old, font=f_old)
@@ -672,11 +786,11 @@ def gerar_card_vertical_9x16(
         draw.text((inner_px, oy), txt_old, font=f_old, fill=cor_muted)
         draw.line([(inner_px - 6, oy + oh // 2 + 4), (inner_px + ow + 6, oy + oh // 2 + 4)], fill=cor_danger, width=5)
 
-        # Pill ECONOMIZE R$ ... alinhada à direita dentro do painel
-        f_sav = _carregar_fonte(24, bold=True)
+        # Pill ECONOMIZE R$ ... alinhada à direita dentro do painel (com proteção anti-colisão)
         txt_sav = f"ECONOMIZE R$ {economia_f:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-        eb = draw.textbbox((0, 0), txt_sav, font=f_sav)
-        ew = (eb[2] - eb[0]) + 32
+        max_sav_txt_w = max(120, (WIDTH - pad_x - 34) - (inner_px + ow + 24) - 32)
+        f_sav, sav_tw, _ = _ajustar_fonte_para_largura(draw, txt_sav, tam_max=24, max_width=max_sav_txt_w, bold=True, tam_min=16)
+        ew = sav_tw + 32
         eh = 44
         ex = WIDTH - pad_x - 34 - ew
         ey = panel_y + 24
@@ -687,19 +801,32 @@ def gerar_card_vertical_9x16(
             outline=tema_loja["savings_fg_rgb"],
             width=2,
         )
-        draw.text((ex + 16, ey + 8), txt_sav, font=f_sav, fill=tema_loja["savings_fg_rgb"])
+        _desenhar_texto_centralizado_fit(
+            draw, ex, ey, ew, eh, txt_sav, tam_max=24, cor=tema_loja["savings_fg_rgb"], bold=True, pad_x=14, tam_min=16
+        )
 
-    f_price = _carregar_fonte(102, bold=True)
     txt_price = f"R$ {preco_atual:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    f_price, _, _ = _ajustar_fonte_para_largura(draw, txt_price, tam_max=102, max_width=inner_w - 68, bold=True, tam_min=62)
     draw.text((inner_px, panel_y + 88), txt_price, font=f_price, fill=cor_price)
 
-    # 6. Botão CTA de alto contraste (escuro no tema Light, branco no tema Dark)
+    # 6. Botão CTA de alto contraste (escuro no tema Light, branco no tema Dark) com auto-fit garantido
     cta_txt = "LINK NA BIO OU 1º COMENTÁRIO" if modo == "reel" else "TELEGRAM: @PROMOSGEEKTECH"
     cta_y = panel_y + panel_h + 30
     cta_h = 98
     draw.rounded_rectangle([pad_x, cta_y, WIDTH - pad_x, cta_y + cta_h], radius=20, fill=tema_loja["cta_bg_rgb"])
-    f_cta = _carregar_fonte(33 if modo == "reel" else 38, bold=True)
-    _centralizar_texto(draw, cta_y + 28 if modo == "reel" else cta_y + 26, cta_txt, f_cta, tema_loja["cta_fg_rgb"])
+    _desenhar_texto_centralizado_fit(
+        draw,
+        pad_x,
+        cta_y,
+        inner_w,
+        cta_h,
+        cta_txt,
+        tam_max=33 if modo == "reel" else 38,
+        cor=tema_loja["cta_fg_rgb"],
+        bold=True,
+        pad_x=32,
+        tam_min=18,
+    )
 
     # Rodapé editorial
     f_foot = _carregar_fonte(24, bold=True)
@@ -740,12 +867,13 @@ def montar_roteiro_locucao_oferta(oportunidade, preco_antigo=None):
         if (preco_antigo and float(preco_antigo) > preco_atual)
         else (media_hist if media_hist > preco_atual else 0.0)
     )
-    economia_reais = int(round(ref_preco - preco_atual)) if ref_preco > preco_atual else 0
+    eco_voz_ok, eco_voz_val, _ = economia_eh_relevante(preco_atual, ref_preco)
+    economia_reais = int(round(eco_voz_val)) if eco_voz_ok else 0
 
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
     if is_min_hist:
         abertura = "Menor preço em 180 dias!"
-    elif economia_reais >= 20:
+    elif eco_voz_ok and economia_reais >= 20:
         abertura = f"Economize {economia_reais} reais agora!"
     elif desconto >= 15:
         abertura = f"Queda de {int(round(desconto))} por cento!"
@@ -753,7 +881,7 @@ def montar_roteiro_locucao_oferta(oportunidade, preco_antigo=None):
         abertura = "Achado verificado no radar!"
 
     partes = [abertura, f"{nome_limpo} por {_formatar_preco_falado(preco_atual)}!"]
-    if is_min_hist and economia_reais >= 20:
+    if is_min_hist and eco_voz_ok and economia_reais >= 20:
         partes.append(f"Economia de {economia_reais} reais!")
 
     partes.append("Link na bio ou no primeiro comentário. Alertas no Telegram promosgeektech.")
@@ -2163,13 +2291,9 @@ def gerar_card_oferta_4x5_light(
     pad_x = 68
     inner_w = w - pad_x * 2
 
-    # Cabeçalho limpo
-    f_brand = _carregar_fonte(30, bold=True)
+    # Cabeçalho limpo com anti-colisão horizontal
     f_pill = _carregar_fonte(24, bold=True)
     y_top = 54
-    draw.rounded_rectangle([pad_x, y_top + 6, pad_x + 14, y_top + 26], radius=4, fill=tema["price_rgb"])
-    draw.text((pad_x + 26, y_top), f"RADAR 180D  •  ACHADO {indice:02d}/{total:02d}", font=f_brand, fill=tema["text_rgb"])
-
     tag_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
     tb = draw.textbbox((0, 0), tag_txt, font=f_pill)
     tw_tag = (tb[2] - tb[0]) + 34
@@ -2181,7 +2305,15 @@ def gerar_card_oferta_4x5_light(
         outline=tema["price_rgb"],
         width=2,
     )
-    draw.text((tx_tag + 17, y_top + 6), tag_txt, font=f_pill, fill=tema["price_rgb"])
+    _desenhar_texto_centralizado_fit(
+        draw, tx_tag, y_top - 4, tw_tag, 46, tag_txt, tam_max=24, cor=tema["price_rgb"], bold=True, pad_x=14, tam_min=16
+    )
+
+    brand_txt = f"RADAR 180D  •  ACHADO {indice:02d}/{total:02d}"
+    max_brand_w = max(200, tx_tag - (pad_x + 26) - 20)
+    f_brand, _, _ = _ajustar_fonte_para_largura(draw, brand_txt, tam_max=30, max_width=max_brand_w, bold=True, tam_min=20)
+    draw.rounded_rectangle([pad_x, y_top + 6, pad_x + 14, y_top + 26], radius=4, fill=tema["price_rgb"])
+    draw.text((pad_x + 26, y_top), brand_txt, font=f_brand, fill=tema["text_rgb"])
     draw.line([(pad_x, y_top + 56), (w - pad_x, y_top + 56)], fill=tema["border_rgb"], width=2)
 
     # Palco branco grande do produto
@@ -2195,7 +2327,9 @@ def gerar_card_oferta_4x5_light(
     sb = draw.textbbox((0, 0), tema["label"], font=f_store)
     sw, sh = (sb[2] - sb[0]) + 40, 50
     draw.rounded_rectangle([box_x + 24, box_y + box_h - sh - 24, box_x + 24 + sw, box_y + box_h - 24], radius=10, fill=tema["store_bg_rgb"])
-    draw.text((box_x + 44, box_y + box_h - sh - 14), tema["label"], font=f_store, fill=tema["store_fg_rgb"])
+    _desenhar_texto_centralizado_fit(
+        draw, box_x + 24, box_y + box_h - sh - 24, sw, sh, tema["label"], tam_max=26, cor=tema["store_fg_rgb"], bold=True, pad_x=16, tam_min=18
+    )
 
     # Carimbo de desconto (canto superior direito)
     if desconto >= 5:
@@ -2205,11 +2339,13 @@ def gerar_card_oferta_4x5_light(
         dw, dh = (db[2] - db[0]) + 42, 68
         dx, dy = box_x + box_w - dw - 24, box_y + 24
         draw.rounded_rectangle([dx, dy, dx + dw, dy + dh], radius=14, fill=(239, 68, 68))
-        draw.text((dx + 21, dy + 10), txt_disc, font=f_disc, fill=(255, 255, 255))
+        _desenhar_texto_centralizado_fit(
+            draw, dx, dy, dw, dh, txt_disc, tam_max=42, cor=(255, 255, 255), bold=True, pad_x=16, tam_min=26
+        )
 
-    # Título em 2 linhas
+    # Título em até 2 linhas com quebra real por pixels
     f_title = _carregar_fonte(42, bold=True)
-    linhas_t = textwrap.wrap(titulo, width=34)[:2]
+    linhas_t = _quebrar_texto_por_px(draw, titulo, f_title, inner_w, max_linhas=2)
     y_curr = box_y + box_h + 32
     for ln in linhas_t:
         draw.text((pad_x, y_curr), ln, font=f_title, fill=tema["text_rgb"])
@@ -2233,8 +2369,8 @@ def gerar_card_oferta_4x5_light(
     if ref_preco <= preco_atual and media_hist > preco_atual:
         ref_preco = media_hist
 
-    if ref_preco > preco_atual:
-        eco = ref_preco - preco_atual
+    eco_card_ok, eco, _ = economia_eh_relevante(preco_atual, ref_preco)
+    if eco_card_ok:
         f_old = _carregar_fonte(34, bold=True)
         txt_old = f"DE {_formatar_brl(ref_preco)}"
         ob = draw.textbbox((0, 0), txt_old, font=f_old)
@@ -2243,23 +2379,38 @@ def gerar_card_oferta_4x5_light(
         draw.text((inner_px, oy), txt_old, font=f_old, fill=tema["muted_rgb"])
         draw.line([(inner_px - 6, oy + oh // 2 + 3), (inner_px + ow + 6, oy + oh // 2 + 3)], fill=(239, 68, 68), width=5)
 
-        f_sav = _carregar_fonte(24, bold=True)
         txt_sav = f"ECONOMIZE {_formatar_brl(eco)}"
-        eb = draw.textbbox((0, 0), txt_sav, font=f_sav)
-        ew, eh = (eb[2] - eb[0]) + 32, 44
+        max_sav_txt_w = max(120, (w - pad_x - 32) - (inner_px + ow + 24) - 32)
+        f_sav, sav_tw, _ = _ajustar_fonte_para_largura(draw, txt_sav, tam_max=24, max_width=max_sav_txt_w, bold=True, tam_min=16)
+        ew, eh = sav_tw + 32, 44
         ex = w - pad_x - 32 - ew
         ey = panel_y + 24
         draw.rounded_rectangle([ex, ey, ex + ew, ey + eh], radius=10, fill=tema["savings_bg_rgb"], outline=tema["savings_fg_rgb"], width=2)
-        draw.text((ex + 16, ey + 8), txt_sav, font=f_sav, fill=tema["savings_fg_rgb"])
+        _desenhar_texto_centralizado_fit(
+            draw, ex, ey, ew, eh, txt_sav, tam_max=24, cor=tema["savings_fg_rgb"], bold=True, pad_x=14, tam_min=16
+        )
 
-    f_price = _carregar_fonte(104, bold=True)
-    draw.text((inner_px, panel_y + 98), _formatar_brl(preco_atual), font=f_price, fill=tema["price_rgb"])
+    txt_preco_main = _formatar_brl(preco_atual)
+    f_price, _, _ = _ajustar_fonte_para_largura(draw, txt_preco_main, tam_max=104, max_width=inner_w - 80, bold=True, tam_min=64)
+    y_price = panel_y + (98 if eco_card_ok else 68)
+    draw.text((inner_px, y_price), txt_preco_main, font=f_price, fill=tema["price_rgb"])
 
-    # Rodapé editorial com CTA limpo
+    # Rodapé editorial com CTA limpo e auto-fit garantido (sem vazamento em Arial ou DejaVuSans-Bold)
     y_cta = panel_y + panel_h + 36
     draw.rounded_rectangle([pad_x, y_cta, w - pad_x, y_cta + 86], radius=18, fill=tema["cta_bg_rgb"])
-    f_cta = _carregar_fonte(30, bold=True)
-    _centralizar_texto(draw, y_cta + 26, "LINK OFICIAL NO LINK NA BIO  •  @GAMESTORE.AFILIADO", f_cta, tema["cta_fg_rgb"], largura=w)
+    _desenhar_texto_centralizado_fit(
+        draw,
+        pad_x,
+        y_cta,
+        inner_w,
+        86,
+        "LINKS OFICIAIS NA BIO  •  @GAMESTORE.AFILIADO",
+        tam_max=30,
+        cor=tema["cta_fg_rgb"],
+        bold=True,
+        pad_x=32,
+        tam_min=18,
+    )
 
     f_foot = _carregar_fonte(23, bold=True)
     draw.text((pad_x, h - 56), "@PROMOSGEEKTECH", font=f_foot, fill=tema["muted_rgb"])
@@ -2311,13 +2462,16 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     draw.rectangle([terco * 2, 0, w, 18], fill=(255, 153, 0))
 
     pad_x = 68
+    inner_w_capa = w - pad_x * 2
     # Selo superior
     f_pill = _carregar_fonte(26, bold=True)
     pill_txt = f"RADAR 180D  •  ED. {data_label}"
     pb = draw.textbbox((0, 0), pill_txt, font=f_pill)
     pw = (pb[2] - pb[0]) + 46
     draw.rounded_rectangle([pad_x, 66, pad_x + pw, 122], radius=14, fill=(11, 14, 20))
-    draw.text((pad_x + 23, 80), pill_txt, font=f_pill, fill=(217, 255, 0))
+    _desenhar_texto_centralizado_fit(
+        draw, pad_x, 66, pw, 56, pill_txt, tam_max=26, cor=(217, 255, 0), bold=True, pad_x=18, tam_min=18
+    )
 
     f_sub = _carregar_fonte(26, bold=True)
     sub_r = "GAMESTORE"
@@ -2328,8 +2482,9 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     f_h1 = _carregar_fonte(82, bold=True)
     draw.text((pad_x, 156), "TOP 3 ACHADOS", font=f_h1, fill=(11, 14, 20))
     draw.text((pad_x, 246), "GAMER & TECH", font=f_h1, fill=(0, 82, 204))
-    f_lead = _carregar_fonte(32, bold=False)
-    draw.text((pad_x, 348), "Conferidos contra 180 dias de preço — zero metade do dobro.", font=f_lead, fill=(71, 85, 105))
+    lead_txt = "Conferidos contra 180 dias de preço — zero metade do dobro."
+    f_lead, _, _ = _ajustar_fonte_para_largura(draw, lead_txt, tam_max=32, max_width=inner_w_capa, bold=False, tam_min=20)
+    draw.text((pad_x, 348), lead_txt, font=f_lead, fill=(71, 85, 105))
 
     # Mosaico dos 3 produtos em cards brancos lado a lado
     gap = 24
@@ -2345,8 +2500,9 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
         ref_p = float(preco_ant or 0.0)
         if ref_p <= preco_a:
             ref_p = float(op.get("preco_medio_historico") or 0.0)
-        if ref_p > preco_a:
-            maior_eco = max(maior_eco, ref_p - preco_a)
+        eco_capa_ok, eco_capa_val, _ = economia_eh_relevante(preco_a, ref_p)
+        if eco_capa_ok:
+            maior_eco = max(maior_eco, eco_capa_val)
 
         cx = pad_x + idx_i * (col_w + gap)
         draw.rounded_rectangle([cx + 4, card_y + 8, cx + col_w + 4, card_y + card_h + 8], radius=24, fill=(208, 218, 232))
@@ -2355,38 +2511,43 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
 
         _colar_produto_no_palco(canvas, img_b, cx + 12, card_y + 34, col_w - 24, 300, margem=18)
 
-        # Nome curto + Preço
+        # Nome curto + Preço (quebra e auto-fit em pixels para nunca vazar no mini-card)
         f_nm = _carregar_fonte(24, bold=True)
         nm_raw = (op.get("copy_venda", {}).get("titulo") or op.get("nome_produto") or "Oferta").strip()
-        linhas_nm = textwrap.wrap(nm_raw, width=18)[:2]
+        linhas_nm = _quebrar_texto_por_px(draw, nm_raw, f_nm, col_w - 36, max_linhas=2)
         yn = card_y + 350
         for l_nm in linhas_nm:
             draw.text((cx + 18, yn), l_nm, font=f_nm, fill=(15, 23, 42))
             yn += 30
 
-        f_pr = _carregar_fonte(36, bold=True)
-        draw.text((cx + 18, card_y + 428), _formatar_brl(preco_a), font=f_pr, fill=tema_i["price_rgb"])
+        txt_pr_mini = _formatar_brl(preco_a)
+        f_pr, _, _ = _ajustar_fonte_para_largura(draw, txt_pr_mini, tam_max=36, max_width=col_w - 36, bold=True, tam_min=22)
+        draw.text((cx + 18, card_y + 428), txt_pr_mini, font=f_pr, fill=tema_i["price_rgb"])
 
         # Mini pill da loja
         f_ms = _carregar_fonte(18, bold=True)
         lbl_curto = tema_i["loja"].upper()
         msb = draw.textbbox((0, 0), lbl_curto, font=f_ms)
-        msw = (msb[2] - msb[0]) + 22
+        msw = min(col_w - 36, (msb[2] - msb[0]) + 22)
         draw.rounded_rectangle([cx + 18, card_y + card_h - 46, cx + 18 + msw, card_y + card_h - 14], radius=8, fill=tema_i["store_bg_rgb"])
-        draw.text((cx + 29, card_y + card_h - 40), lbl_curto, font=f_ms, fill=tema_i["store_fg_rgb"])
+        _desenhar_texto_centralizado_fit(
+            draw, cx + 18, card_y + card_h - 46, msw, 32, lbl_curto, tam_max=18, cor=tema_i["store_fg_rgb"], bold=True, pad_x=8, tam_min=12
+        )
 
-    # Barra inferior de destaque + chamada de arraste
+    # Barra inferior de destaque + chamada de arraste (com auto-fit garantido)
     y_bar = 1028
     draw.rounded_rectangle([pad_x, y_bar, w - pad_x, y_bar + 122], radius=22, fill=(11, 14, 20))
-    f_b_tit = _carregar_fonte(38, bold=True)
     txt_bar = (
         f"ATÉ {_formatar_brl(maior_eco)} DE ECONOMIA REAL HOJE"
         if maior_eco >= 20
         else "OFERTAS VERIFICADAS EM 3 LOJAS OFICIAIS"
     )
-    _centralizar_texto(draw, y_bar + 24, txt_bar, f_b_tit, (217, 255, 0), largura=w)
-    f_b_sub = _carregar_fonte(26, bold=True)
-    _centralizar_texto(draw, y_bar + 74, "ARRASTE PARA VER OS DETALHES  →", f_b_sub, (245, 247, 250), largura=w)
+    _desenhar_texto_centralizado_fit(
+        draw, pad_x, y_bar + 12, inner_w_capa, 54, txt_bar, tam_max=38, cor=(217, 255, 0), bold=True, pad_x=32, tam_min=20
+    )
+    _desenhar_texto_centralizado_fit(
+        draw, pad_x, y_bar + 68, inner_w_capa, 42, "ARRASTE PARA VER OS DETALHES  →", tam_max=26, cor=(245, 247, 250), bold=True, pad_x=32, tam_min=18
+    )
 
     f_ft = _carregar_fonte(24, bold=True)
     draw.text((pad_x, h - 72), "MERCADO LIVRE  •  MAGALU  •  AMAZON BR", font=f_ft, fill=(71, 85, 105))
@@ -2423,7 +2584,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     _centralizar_texto(d_end, 250, "QUER OS LINKS", f_e_h1, (255, 255, 255), largura=w)
     _centralizar_texto(d_end, 340, "ANTES DE ACABAR?", f_e_h1, (217, 255, 0), largura=w)
 
-    # 3 cartões de benefício
+    # 3 cartões de benefício (quebra real por pixels)
     beneficios = [
         ("1. LINK NA BIO", "Acesse @gamestore.afiliado e clique no Link na Bio para ir direto às vitrines oficiais."),
         ("2. TELEGRAM VIP", "Entre grátis em @promosgeektech: Top 10 achados às 10h, 15h e 20h BRT."),
@@ -2436,14 +2597,25 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
         d_end.rounded_rectangle([pad_x, yb, w - pad_x, yb + 168], radius=22, fill=(16, 33, 62), outline=(56, 189, 248), width=2)
         d_end.text((pad_x + 34, yb + 24), tit_b, font=f_bt, fill=(217, 255, 0))
         yd = yb + 74
-        for l_d in textwrap.wrap(desc_b, width=52)[:2]:
+        for l_d in _quebrar_texto_por_px(d_end, desc_b, f_bd, inner_w_capa - 68, max_linhas=2):
             d_end.text((pad_x + 34, yd), l_d, font=f_bd, fill=(226, 232, 240))
             yd += 36
         yb += 196
 
     d_end.rounded_rectangle([pad_x, 1126, w - pad_x, 1230], radius=20, fill=(217, 255, 0))
-    f_btn = _carregar_fonte(34, bold=True)
-    _centralizar_texto(d_end, 1158, "SALVE E COMPARTILHE COM QUEM MONTA PC", f_btn, (11, 14, 20), largura=w)
+    _desenhar_texto_centralizado_fit(
+        d_end,
+        pad_x,
+        1126,
+        inner_w_capa,
+        104,
+        "SALVE E COMPARTILHE COM QUEM MONTA PC",
+        tam_max=34,
+        cor=(11, 14, 20),
+        bold=True,
+        pad_x=32,
+        tam_min=18,
+    )
     c_end.save(cta_path, format="JPEG", quality=93)
     slides.append(cta_path)
 

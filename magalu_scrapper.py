@@ -6,6 +6,7 @@ except ImportError:
     PANDAS_DISPONIVEL = False
 
 import json
+import math
 import requests
 
 try:
@@ -122,9 +123,9 @@ Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame
 Seu objetivo é identificar EXATAMENTE a quantidade e distribuição de lojas pedida na instrução do usuário (padrão: 15 Mercado Livre + 5 Magalu, ou cota proporcional quando uma loja tiver menos candidatos inéditos disponíveis). Nunca trave tentando achar itens inexistentes de uma loja se o usuário informou cota ajustada.
 
 Dentro de cada loja, priorize com base nesta hierarquia de decisão:
-* **Filtro 1: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 ou eletrônicos de alta demanda.
-* **Filtro 2: Queda Real & Percepção de Valor (Peso 35%)**: Priorize `queda_real_percent` frente à mediana de 180d e maior `percentual_desconto`.
-* **Filtro 3: Potencial de Lucro Líquido (Peso 30%)**: Maximize `lucro_estimado_reais`.
+* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana de 180d e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 1.500 que não tenham pelo menos 8% de queda/desconto real, salvo se faltar catálogo na loja.
+* **Filtro 2: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 (ponto doce de compra por impulso) ou eletrônicos de alta demanda com desconto real.
+* **Filtro 3: Lucro Líquido Ponderado por Conversão (Peso 20%)**: Valorize `lucro_estimado_reais` SOMENTE como desempate entre ofertas que tenham desconto/queda real comprovada (nunca deixe comissão alta em item sem desconto vencer um achado de 20%–50% OFF).
 * **Filtro 4: Variedade Real (Anti-Duplicata)**: Nunca escolha 2 ou 3 variações quase idênticas do mesmo modelo (ex: mesmo PC gamer ou mesmo notebook variando só cor/RAM) na mesma rodada.
 
 **5. DIRETRIZ DE SAÍDA (OUTPUT):**
@@ -154,7 +155,7 @@ Sua resposta deve ser um JSON ESTRITO e COMPACTO. O JSON deve conter a chave pri
 **6. PRINCÍPIOS DE COPYWRITING (MARKETINGSKILLS: COPYWRITING + COPY-EDITING + PSYCHOLOGY):**
 A copy **NÃO** é robótica nem descritiva; ela fala de **gamer/entusiasta para gamer/entusiasta** em PT-BR natural:
 * **Jobs to Be Done & "So What?":** Mostre o que o leitor ganha na prática (rodar liso, acabar com gargalo, montar setup sem estourar o orçamento, economizar R$ X reais de verdade).
-* **Ancoragem Real de Valor:** Quando houver `preco_antigo > preco_atual` ou `queda_real_percent > 0`, cite a economia concreta (ex.: *"R$ 240 abaixo do valor normal"* ou *"18% abaixo da mediana dos últimos 6 meses"*), sem jamais inventar especificações ou preços.
+* **Ancoragem Real de Valor:** SOMENTE quando o desconto ou queda real for **≥ 5%** (e relevante frente ao preço do produto), cite a economia concreta (ex.: *"R$ 240 abaixo do valor normal"* ou *"18% abaixo da mediana dos últimos 6 meses"*). NUNCA destaque no título, corpo ou CTA economias triviais abaixo de 5% (ex.: *"R$ 45 abaixo da média"* num item de R$ 6.000), nem invente especificações ou preços.
 * **BANIR AI-TELLS (PROIBIDO):**
   - NUNCA use frases prontas de IA: *"Não é apenas X, é Y"*, *"Sem X, sem Y, sem Z"*, *"eleve seu nível"*, *"revolucione"*, *"experiência incomparável"*, *"não perca essa oportunidade incrível"*, *"Pensando em..."*, *"Este produto é..."*.
   - Corte adjetivos vazios (*"incrível"*, *"imperdível"*, *"definitivo"*) e troque por fato concreto.
@@ -1642,16 +1643,23 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
         nome = str(row.get("nome_produto") or "Oferta Selecionada").strip()
         preco = float(row.get("preco_atual", 0.0) or 0.0)
         preco_ant = float(row.get("preco_antigo", preco) or preco)
-        economia = round(max(0.0, preco_ant - preco), 2)
         desc = float(row.get("percentual_desconto", 0.0) or 0.0)
         loja = str(row.get("loja") or storage_db.inferir_loja_por_sku(row.get("sku", ""))).strip()
         is_min = bool(row.get("menor_preco_historico", False))
         queda = float(row.get("queda_real_percent", 0.0) or 0.0)
+        med_hist = float(row.get("preco_medio_historico", 0.0) or 0.0)
+        _, economia, eco_ok = calcular_desconto_efetivo(
+            preco_atual=preco,
+            preco_antigo=preco_ant,
+            preco_medio_historico=med_hist,
+            percentual_desconto=desc,
+            queda_real_percent=queda,
+        )
 
         titulo = (nome[:47] + "...") if len(nome) > 50 else nome
         if is_min:
             corpo = f"Bateu o menor preço em 180 dias ({queda:.0f}% abaixo da mediana recente) — queda real comprovada."
-        elif economia >= 30 and desc >= 10:
+        elif eco_ok and economia >= 30 and desc >= 10:
             corpo = f"Corte real de R$ {economia:,.0f} frente ao valor anterior ({desc:.0f}% OFF) nesta janela em {loja}.".replace(",", ".")
         elif queda >= 5:
             corpo = f"Está {queda:.0f}% abaixo da mediana dos últimos 6 meses em {loja}, saindo por R$ {preco:.2f}."
@@ -1659,7 +1667,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
             corpo = f"Condição competitiva no radar em {loja} por R$ {preco:.2f} para upgrade direto no setup."
         cta = (
             f"Economize R$ {economia:,.0f} garantindo agora!".replace(",", ".")
-            if economia >= 20
+            if (eco_ok and economia >= 20)
             else (f"Garanta com {desc:.0f}% OFF enquanto dura!" if desc >= 5 else "Confira o preço antes do reajuste!")
         )
 
@@ -2121,13 +2129,7 @@ def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_pro
 
     oportunidades_ordenadas = sorted(
         oportunidades,
-        key=lambda op: (
-            _bonus_nicho_gamestore(op) +
-            (150.0 if op.get("menor_preco_historico") else 0.0) +
-            float(op.get("queda_real_percent", 0.0) or 0.0) * 3.0 +
-            float(op.get("percentual_desconto", 0.0) or 0.0) * 0.6 +
-            float(op.get("lucro_estimado_reais", 0.0) or 0.0) * 0.4
-        ),
+        key=lambda op: calcular_score_distribuicao(op, perfil="telegram"),
         reverse=True,
     )
     oportunidades_selecionadas = _selecionar_sem_repetir_modelos(oportunidades_ordenadas, max_posts)
@@ -2728,16 +2730,10 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
             if nome_norm:
                 mapa_por_nome[nome_norm] = info
 
-    # Seleciona as Top N ofertas (Nicho Gamestore + prioridade máxima para Mínima Histórica e Queda Real)
+    # Seleciona as Top N ofertas (score unificado Alpha-Profit + nicho Gamestore)
     selecionadas = sorted(
         oportunidades,
-        key=lambda op: (
-            _bonus_nicho_gamestore(op) +
-            (200.0 if op.get("menor_preco_historico") else 0.0) +
-            float(op.get("queda_real_percent", 0.0) or 0.0) * 3.5 +
-            float(op.get("percentual_desconto", 0.0) or 0.0) * 0.6 +
-            float(op.get("lucro_estimado_reais", 0.0) or 0.0) * 0.4
-        ),
+        key=lambda op: calcular_score_distribuicao(op, perfil="facebook"),
         reverse=True
     )[:max_posts]
 
@@ -2906,13 +2902,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
     candidatas_ordenadas = sorted(
         oportunidades,
-        key=lambda op: (
-            _bonus_nicho_gamestore(op) +
-            (100.0 if op.get("menor_preco_historico") else 0.0) +
-            float(op.get("queda_real_percent", 0.0) or 0.0) * 2.0 +
-            float(op.get("percentual_desconto", 0.0) or 0.0) * 0.6 +
-            float(op.get("lucro_estimado_reais", 0.0) or 0.0) * 0.4
-        ),
+        key=lambda op: calcular_score_distribuicao(op, perfil="reels"),
         reverse=True
     )
 
@@ -3284,6 +3274,62 @@ def aplicar_filtro_anti_repeticao_72h(produtos, historico_postados, minimo_inedi
     return lista
 
 
+def calcular_desconto_efetivo(
+    preco_atual,
+    preco_antigo=0.0,
+    preco_medio_historico=0.0,
+    percentual_desconto=0.0,
+    queda_real_percent=0.0,
+    min_pct_relevante=5.0,
+    min_reais_relevante=15.0,
+):
+    """
+    Calcula o maior desconto/queda percentual real do item e verifica se a economia
+    atinge relevância mínima (>= 5% e >= R$ 15, ou >= 10% em itens baratos).
+    Retorna `(desconto_efetivo_pct, economia_reais, economia_relevante_bool)`.
+    """
+    try:
+        atual = float(preco_atual or 0.0)
+    except (TypeError, ValueError):
+        atual = 0.0
+    try:
+        ant = float(preco_antigo or 0.0)
+    except (TypeError, ValueError):
+        ant = 0.0
+    try:
+        med = float(preco_medio_historico or 0.0)
+    except (TypeError, ValueError):
+        med = 0.0
+    try:
+        desc_vit = max(0.0, float(percentual_desconto or 0.0))
+    except (TypeError, ValueError):
+        desc_vit = 0.0
+    try:
+        queda_180 = max(0.0, float(queda_real_percent or 0.0))
+    except (TypeError, ValueError):
+        queda_180 = 0.0
+
+    ref = ant if ant > atual else (med if med > atual else 0.0)
+    eco_reais = round(ref - atual, 2) if (atual > 0.0 and ref > atual) else 0.0
+    pct_ref = round((eco_reais / ref) * 100.0, 2) if (ref > 0.0 and eco_reais > 0.0) else 0.0
+    desc_efetivo = round(max(desc_vit, queda_180, pct_ref), 2)
+    eco_ok = (desc_efetivo >= float(min_pct_relevante)) and (
+        eco_reais >= float(min_reais_relevante) or desc_efetivo >= 10.0
+    )
+    return desc_efetivo, eco_reais, eco_ok
+
+
+def _fator_conversao_desconto(desconto_efetivo):
+    """Fator multiplicador da comissão pela probabilidade real de conversão conforme desconto %."""
+    if desconto_efetivo < 5.0:
+        return 0.10
+    if desconto_efetivo < 10.0:
+        return 0.55
+    if desconto_efetivo < 20.0:
+        return 1.00
+    return 1.25
+
+
 def calcular_score_qualidade_item(
     menor_preco_historico,
     queda_real_percent,
@@ -3291,20 +3337,132 @@ def calcular_score_qualidade_item(
     lucro_estimado_reais,
     preco_atual,
     jitter_val=0.0,
+    preco_antigo=0.0,
+    preco_medio_historico=0.0,
 ):
-    """Calcula score composto ponderando Radar 180d + Desconto + Lucro em R$ + Sweet Spot."""
+    """
+    Calcula score composto Alpha-Profit ponderando Radar 180d, desconto percentual real,
+    comissão sublinear com teto ponderada por conversão, sweet spot de impulso e penalidade
+    para economia irrisória (<5%) ou high-ticket (>R$ 2.500) sem desconto real (<8%).
+    """
     try:
         preco_f = float(preco_atual or 0.0)
     except (TypeError, ValueError):
         preco_f = 0.0
-    sweet = 25.0 if 35.0 <= preco_f <= 500.0 else 0.0
-    return (
-        (int(bool(menor_preco_historico)) * 45.0)
-        + (min(float(queda_real_percent or 0.0), 40.0) * 1.5)
-        + (float(percentual_desconto or 0.0) * 0.35)
-        + (min(float(lucro_estimado_reais or 0.0), 80.0) * 0.40)
+    try:
+        queda_f = max(0.0, float(queda_real_percent or 0.0))
+    except (TypeError, ValueError):
+        queda_f = 0.0
+    try:
+        desc_f = max(0.0, float(percentual_desconto or 0.0))
+    except (TypeError, ValueError):
+        desc_f = 0.0
+    try:
+        lucro_f = max(0.0, float(lucro_estimado_reais or 0.0))
+    except (TypeError, ValueError):
+        lucro_f = 0.0
+
+    is_min = bool(menor_preco_historico)
+    desc_efetivo, _, _ = calcular_desconto_efetivo(
+        preco_atual=preco_f,
+        preco_antigo=preco_antigo,
+        preco_medio_historico=preco_medio_historico,
+        percentual_desconto=desc_f,
+        queda_real_percent=queda_f,
+    )
+    fator_conv = _fator_conversao_desconto(desc_efetivo)
+    bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
+
+    if 35.0 <= preco_f <= 500.0:
+        sweet = 25.0
+    elif 500.0 < preco_f <= 1200.0:
+        sweet = 10.0
+    else:
+        sweet = 0.0
+
+    penalidade = 0.0
+    if not is_min and desc_efetivo < 5.0:
+        penalidade -= 60.0
+    if preco_f > 2500.0 and desc_efetivo < 8.0:
+        penalidade -= 30.0
+
+    return round(
+        (int(is_min) * 60.0)
+        + (min(queda_f, 50.0) * 2.2)
+        + (min(desc_f, 65.0) * 1.2)
+        + bonus_comissao
         + sweet
-        + float(jitter_val or 0.0)
+        + penalidade
+        + float(jitter_val or 0.0),
+        4,
+    )
+
+
+def calcular_score_distribuicao(op, perfil="telegram"):
+    """
+    Fonte única de verdade para ordenação nos canais (Telegram, Facebook Feed, Reels, Stories e Carrossel).
+    Substitui o antigo `lucro * 0.4` sem teto por comissão sublinear ponderada por desconto real %.
+    """
+    if not isinstance(op, dict):
+        return -999.0
+
+    perfis = {
+        "telegram": {"minima": 150.0, "queda": 3.0, "pen_irrisorio": 100.0},
+        "facebook": {"minima": 200.0, "queda": 3.5, "pen_irrisorio": 110.0},
+        "reels": {"minima": 120.0, "queda": 2.5, "pen_irrisorio": 100.0},
+    }
+    cfg = perfis.get(str(perfil or "telegram").strip().lower(), perfis["telegram"])
+
+    try:
+        preco_f = float(op.get("preco_atual", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        preco_f = 0.0
+    try:
+        queda_f = max(0.0, float(op.get("queda_real_percent", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        queda_f = 0.0
+    try:
+        desc_f = max(0.0, float(op.get("percentual_desconto", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        desc_f = 0.0
+    try:
+        lucro_f = max(0.0, float(op.get("lucro_estimado_reais", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        lucro_f = 0.0
+
+    is_min = bool(op.get("menor_preco_historico"))
+    desc_efetivo, _, _ = calcular_desconto_efetivo(
+        preco_atual=preco_f,
+        preco_antigo=op.get("preco_antigo", 0.0),
+        preco_medio_historico=op.get("preco_medio_historico", 0.0),
+        percentual_desconto=desc_f,
+        queda_real_percent=queda_f,
+    )
+    fator_conv = _fator_conversao_desconto(desc_efetivo)
+    bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
+
+    if 35.0 <= preco_f <= 500.0:
+        sweet = 25.0
+    elif 500.0 < preco_f <= 1200.0:
+        sweet = 10.0
+    else:
+        sweet = 0.0
+
+    penalidade = 0.0
+    if not is_min and desc_efetivo < 5.0:
+        penalidade -= cfg["pen_irrisorio"]
+    if preco_f > 2500.0 and desc_efetivo < 8.0:
+        penalidade -= 30.0
+
+    return round(
+        _bonus_nicho_gamestore(op)
+        + (cfg["minima"] if is_min else 0.0)
+        + (min(queda_f, 50.0) * cfg["queda"])
+        + (min(desc_f, 65.0) * 1.4)
+        + bonus_comissao
+        + sweet
+        + penalidade,
+        4,
     )
 
 
@@ -3656,16 +3814,21 @@ if __name__ == "__main__":
 
         logging.info(f"SUCESSO TOTAL! {len(df_produtos)} itens elegíveis de Magalu e Mercado Livre!")
 
-        # Prepara o Score ponderando Queda Real (Radar 180d) + Desconto + Lucro em R$ + Sweet Spot + Jitter
+        # Prepara o Score unificado Alpha-Profit (Radar 180d + Desconto Real % + Comissão ponderada + Sweet Spot + Jitter)
         jitter = [random.uniform(0, 8) for _ in range(len(df_produtos))]
-        df_produtos["score_qualidade"] = (
-            (df_produtos["menor_preco_historico"].astype(int) * 45) +
-            (df_produtos["queda_real_percent"].clip(upper=40) * 1.5) +
-            (df_produtos["percentual_desconto"] * 0.35) +
-            (df_produtos["lucro_estimado_reais"].clip(upper=80) * 0.40) +
-            (df_produtos["preco_atual"].between(35, 500) * 25) +
-            jitter
-        )
+        df_produtos["score_qualidade"] = [
+            calcular_score_qualidade_item(
+                menor_preco_historico=row.get("menor_preco_historico", False),
+                queda_real_percent=row.get("queda_real_percent", 0.0),
+                percentual_desconto=row.get("percentual_desconto", 0.0),
+                lucro_estimado_reais=row.get("lucro_estimado_reais", 0.0),
+                preco_atual=row.get("preco_atual", 0.0),
+                jitter_val=jit,
+                preco_antigo=row.get("preco_antigo", 0.0),
+                preco_medio_historico=row.get("preco_medio_historico", 0.0),
+            )
+            for (_, row), jit in zip(df_produtos.iterrows(), jitter)
+        ]
 
         # Prepara o catálogo balanceado e calcula cota proporcional real ao estoque inédito
         df_ml_all = df_produtos[df_produtos["loja"] == "Mercado Livre"].sort_values(by="score_qualidade", ascending=False)

@@ -430,6 +430,96 @@ class TestMediaFlowAssets(unittest.TestCase):
         self.assertTrue(cmds_fb)
         self.assertNotIn("fade=t=in:st=0", cmds_fb[0])
 
+    def test_carrossel_autofit_sem_vazamento_e_economia_irrisoria(self):
+        from PIL import ImageDraw
+
+        # 1. Helper de economia relevante barra 0,73% em produto de R$ 6k e libera descontos reais
+        ok_irrisorio, eco_i, pct_i = media_generator.economia_eh_relevante(6221.0, 6266.90)
+        self.assertFalse(ok_irrisorio)
+        self.assertAlmostEqual(eco_i, 45.90, places=2)
+        self.assertLess(pct_i, 1.0)
+
+        ok_real, eco_r, pct_r = media_generator.economia_eh_relevante(120.0, 250.0)
+        self.assertTrue(ok_real)
+        self.assertGreaterEqual(pct_r, 50.0)
+
+        ok_barato, _, pct_b = media_generator.economia_eh_relevante(98.0, 110.0)
+        self.assertTrue(ok_barato)
+        self.assertGreaterEqual(pct_b, 10.0)
+
+        # 2. Auto-fit garante largura <= max_width mesmo simulando fonte Linux 1.25x mais larga
+        probe_img = Image.new("RGB", (1080, 1350), (244, 246, 250))
+        probe_draw = ImageDraw.Draw(probe_img)
+        orig_textbbox = probe_draw.textbbox
+
+        def wide_textbbox(xy, text, font=None, *args, **kwargs):
+            bb = orig_textbbox(xy, text, font=font, *args, **kwargs)
+            w_orig = bb[2] - bb[0]
+            return (bb[0], bb[1], bb[0] + int(w_orig * 1.25), bb[3])
+
+        probe_draw.textbbox = wide_textbbox
+        f_fit, tw_fit, _ = media_generator._ajustar_fonte_para_largura(
+            probe_draw,
+            "LINKS OFICIAIS NA BIO  •  @GAMESTORE.AFILIADO",
+            tam_max=30,
+            max_width=880,
+            bold=True,
+            tam_min=16,
+        )
+        self.assertLessEqual(tw_fit, 880)
+        self.assertIsNotNone(f_fit)
+
+        # 3. Renderiza carrossel real com texto longo + economia irrisória (0,73%)
+        img_b = self._criar_jpeg_bytes((500, 500))
+        op_iphone_irrisorio = {
+            "nome_produto": "IPHONE 17 256GB TITÂNIO PRETO COM TELA SUPER RETINA XDR",
+            "loja": "Amazon Brasil",
+            "preco_atual": 6221.00,
+            "preco_medio_historico": 6266.90,
+            "percentual_desconto": 0.0,
+            "queda_real_percent": 0.7,
+            "menor_preco_historico": False,
+        }
+        op_ps5_real = {
+            "nome_produto": "RAINBOW SIX SIEGE X PLAYSTATION 5 MÍDIA FÍSICA",
+            "loja": "Mercado Livre",
+            "preco_atual": 120.00,
+            "preco_antigo": 250.00,
+            "percentual_desconto": 52.0,
+            "queda_real_percent": 20.0,
+            "menor_preco_historico": False,
+        }
+        car_dir = os.path.join(self.tmp_dir.name, "carrossel_fit")
+        slides = media_generator.gerar_carrossel_radar_dia(
+            [
+                (op_iphone_irrisorio, img_b, 6266.90, "https://amz.test/ip17"),
+                (op_ps5_real, img_b, 250.00, "https://ml.test/r6"),
+            ],
+            data_label="04/12",
+            output_dir=car_dir,
+        )
+        self.assertEqual(len(slides), 4)
+
+        # Inspeciona margens externas da pílula CTA no slide de oferta (x < 64 e x > 1016):
+        # não pode haver pixels claros de texto branco sobre escuro nem vazamento fora de [68, 1012]
+        with Image.open(slides[1]) as im_of:
+            # Localiza a faixa vertical da pílula preta CTA (linha com pixel central escuro < 40)
+            ys_pill = [
+                y for y in range(1100, 1290)
+                if sum(im_of.getpixel((540, y))) / 3.0 < 40.0
+            ]
+            self.assertGreater(len(ys_pill), 40)
+            y_mid = ys_pill[len(ys_pill) // 2]
+            # Fora da pílula (x em [10..62] e [1018..1070]) o fundo editorial claro deve permanecer intacto (> 200)
+            for x_out in list(range(12, 62, 4)) + list(range(1018, 1068, 4)):
+                r, g, b = im_of.getpixel((x_out, y_mid))
+                self.assertGreater((r + g + b) / 3.0, 200.0, f"Possível vazamento fora da pílula em x={x_out}")
+
+        # 4. Roteiro de voz também não anuncia economia de 0,73% (R$ 45 em R$ 6.266)
+        roteiro_ip = media_generator.montar_roteiro_locucao_oferta(op_iphone_irrisorio, preco_antigo=6266.90)
+        self.assertNotIn("Economize 4", roteiro_ip)
+        self.assertTrue(roteiro_ip.startswith("Achado verificado no radar!"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -54,12 +54,14 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
         if (preco_antigo and float(preco_antigo) > preco_atual)
         else (media_ant if media_ant > preco_atual else 0.0)
     )
-    economia = round(ref_preco - preco_atual, 2) if ref_preco > preco_atual else 0.0
+    economia = round(ref_preco - preco_atual, 2) if (preco_atual > 0 and ref_preco > preco_atual) else 0.0
+    eco_pct = round((economia / ref_preco) * 100.0, 2) if (ref_preco > 0 and economia > 0) else 0.0
+    eco_relevante = (eco_pct >= 5.0) and (economia >= 15.0 or eco_pct >= 10.0)
 
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
     if is_min_hist:
         linha1 = f"📉 MENOR PREÇO 180D: {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"📉 MENOR PREÇO 180D: {titulo}"
-    elif economia >= 20:
+    elif eco_relevante and economia >= 20:
         linha1 = f"🔥 Economize R$ {economia:.0f}: {titulo}"
     else:
         linha1 = f"🔥 {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"🔥 {titulo}"
@@ -73,7 +75,7 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
     if corpo:
         linhas.extend([corpo, ""])
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if eco_relevante and preco_antigo and float(preco_antigo) > preco_atual:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
         linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
@@ -598,7 +600,10 @@ def formatar_legenda_carrossel_ig(ofertas):
         ref = float(preco_ant or 0.0)
         if ref <= preco_atual:
             ref = float((op or {}).get("preco_medio_historico") or 0.0)
-        eco_txt = f" (economia de R$ {ref - preco_atual:.0f})" if ref > preco_atual and (ref - preco_atual) >= 15 else ""
+        eco_val = round(ref - preco_atual, 2) if (preco_atual > 0 and ref > preco_atual) else 0.0
+        eco_pct = round((eco_val / ref) * 100.0, 2) if (ref > 0 and eco_val > 0) else 0.0
+        eco_ok = (eco_pct >= 5.0) and (eco_val >= 15.0 or eco_pct >= 10.0)
+        eco_txt = f" (economia de R$ {eco_val:.0f})" if eco_ok else ""
         linhas.append(f"{idx}. {nome} — R$ {preco_atual:.2f}{eco_txt} [{loja_tag}{selo}]")
 
     linhas.extend([

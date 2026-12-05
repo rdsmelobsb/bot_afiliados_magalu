@@ -98,8 +98,8 @@ class TestRadar180dEParserGemini(unittest.TestCase):
             res[1]["lucro_estimado_reais"],
             res[1]["preco_atual"],
         )
-        # Bônus de +45 da mínima histórica + bônus de queda real (20 * 1.5 = +30)
-        self.assertEqual(score_com_selo - score_sem_selo, 75.0)
+        # Bônus de +60 da mínima histórica + bônus de queda real (20 * 2.2 = +44)
+        self.assertAlmostEqual(score_com_selo - score_sem_selo, 104.0, places=2)
 
     def test_radar_mediana_amortece_pico_artificial_metade_do_dobro(self):
         # 4 dias a R$ 200 e 1 dia com pico falso a R$ 900 -> média seria 340, mediana é 200
@@ -705,6 +705,119 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         fb_ops = magalu_scrapper.gerar_oportunidades_fallback(repetidos + distintos, qtd_ml=0, qtd_magalu=10)
         self.assertEqual(len(fb_ops), 10)
         self.assertEqual(sum(1 for op in fb_ops if op["sku_selecionado"].startswith("MAG_TOB_")), 1)
+
+    def test_ponderacao_alpha_profit_rejeita_economia_irrisoria_e_valoriza_desconto_real(self):
+        from unittest.mock import patch
+
+        op_iphone_irrisorio = {
+            "sku": "AMZ_IP17",
+            "sku_selecionado": "AMZ_IP17",
+            "nome_produto": "iPhone 17 256GB",
+            "loja": "Amazon Brasil",
+            "categoria": "Celulares",
+            "preco_atual": 6221.00,
+            "preco_antigo": 6266.90,
+            "preco_medio_historico": 6266.90,
+            "percentual_desconto": 0.0,
+            "queda_real_percent": 0.7,
+            "menor_preco_historico": False,
+            "comissao_percent": 8.0,
+            "lucro_estimado_reais": 497.68,
+            "url_afiliado": "https://www.amazon.com.br/dp/B000IP17?tag=rdsmelobsb-20",
+            "copy_venda": {"titulo": "iPhone 17 256GB", "corpo": "Ok", "cta": "Confira"},
+        }
+        op_r6_52off = {
+            "sku": "AMZ_R6PS5",
+            "sku_selecionado": "AMZ_R6PS5",
+            "nome_produto": "Rainbow Six Siege X PS5",
+            "loja": "Amazon Brasil",
+            "categoria": "Games",
+            "preco_atual": 120.00,
+            "preco_antigo": 250.00,
+            "preco_medio_historico": 240.00,
+            "percentual_desconto": 52.0,
+            "queda_real_percent": 50.0,
+            "menor_preco_historico": False,
+            "comissao_percent": 8.0,
+            "lucro_estimado_reais": 9.60,
+            "url_afiliado": "https://www.amazon.com.br/dp/B000R6PS5?tag=rdsmelobsb-20",
+            "copy_venda": {"titulo": "Rainbow Six Siege X PS5 52% off", "corpo": "Ok", "cta": "Confira"},
+        }
+        op_fone_queda = {
+            "sku": "ML_FONE",
+            "sku_selecionado": "ML_FONE",
+            "nome_produto": "Fone TWS Philips Bluetooth",
+            "loja": "Mercado Livre",
+            "categoria": "Áudio & Geek",
+            "preco_atual": 100.00,
+            "preco_antigo": 112.00,
+            "preco_medio_historico": 112.20,
+            "percentual_desconto": 10.7,
+            "queda_real_percent": 10.9,
+            "menor_preco_historico": False,
+            "comissao_percent": 10.0,
+            "lucro_estimado_reais": 10.00,
+            "url_afiliado": "https://mercadolivre.com.br/p/ML_FONE",
+            "copy_venda": {"titulo": "Fone TWS Philips 10,9% abaixo", "corpo": "Ok", "cta": "Confira"},
+        }
+        op_iphone_real = dict(
+            op_iphone_irrisorio,
+            sku="AMZ_IP17_PROMO",
+            sku_selecionado="AMZ_IP17_PROMO",
+            preco_atual=5199.00,
+            percentual_desconto=17.0,
+            queda_real_percent=17.0,
+            lucro_estimado_reais=415.92,
+        )
+
+        # 1. Pré-seleção: ofertas reais vencem iPhone 0,73%, e iPhone 17% OFF vence iPhone 0,73%
+        s_pre_ip = magalu_scrapper.calcular_score_qualidade_item(
+            False, 0.7, 0.0, 497.68, 6221.0,
+        )
+        s_pre_r6 = magalu_scrapper.calcular_score_qualidade_item(
+            False, 50.0, 52.0, 9.60, 120.0,
+        )
+        s_pre_fone = magalu_scrapper.calcular_score_qualidade_item(
+            False, 10.9, 10.7, 10.00, 100.0,
+        )
+        s_pre_ip_real = magalu_scrapper.calcular_score_qualidade_item(
+            False, 17.0, 17.0, 415.92, 5199.0,
+        )
+        self.assertGreater(s_pre_r6, s_pre_ip)
+        self.assertGreater(s_pre_fone, s_pre_ip)
+        self.assertGreater(s_pre_ip_real, s_pre_ip + 60.0)
+
+        # 2. Distribuição (Telegram, Facebook Feed e Reels/Stories/Carrossel)
+        for perfil in ("telegram", "facebook", "reels"):
+            s_ip = magalu_scrapper.calcular_score_distribuicao(op_iphone_irrisorio, perfil=perfil)
+            s_r6 = magalu_scrapper.calcular_score_distribuicao(op_r6_52off, perfil=perfil)
+            s_fn = magalu_scrapper.calcular_score_distribuicao(op_fone_queda, perfil=perfil)
+            s_ir = magalu_scrapper.calcular_score_distribuicao(op_iphone_real, perfil=perfil)
+            self.assertGreater(s_r6, s_ip, f"R6 52% OFF perdeu para iPhone 0,73% em {perfil}")
+            self.assertGreater(s_fn, s_ip, f"Fone 10,9% perdeu para iPhone 0,73% em {perfil}")
+            self.assertGreater(s_ir, s_ip + 80.0, f"iPhone 17% OFF não superou iPhone 0,73% em {perfil}")
+
+        # 3. Ordem real no disparar_canal_telegram: iPhone 0,73% fica por último, jamais #1
+        ordem_tg = []
+        with patch.dict(os.environ, {"TELEGRAM_MAX_POSTS": "3"}, clear=False):
+            with patch.object(
+                magalu_scrapper,
+                "enviar_oportunidade_telegram",
+                side_effect=lambda bot, chat, op, **kw: ordem_tg.append(op["sku_selecionado"]) or True,
+            ):
+                with patch.object(magalu_scrapper.time, "sleep", return_value=None):
+                    magalu_scrapper.disparar_canal_telegram(
+                        "bot",
+                        "@promosgeektech",
+                        {"oportunidades": [op_iphone_irrisorio, op_fone_queda, op_r6_52off]},
+                        intervalo_segundos=0,
+                    )
+        self.assertEqual(ordem_tg[0], "AMZ_R6PS5")
+        self.assertEqual(ordem_tg[-1], "AMZ_IP17")
+
+        # 4. Prompt do Alpha-Profit orienta explicitamente contra economia irrisória
+        self.assertIn("5%", magalu_scrapper.ALPHA_PROFIT_SYSTEM_PROMPT)
+        self.assertIn("8%", magalu_scrapper.ALPHA_PROFIT_SYSTEM_PROMPT)
 
 
 if __name__ == "__main__":

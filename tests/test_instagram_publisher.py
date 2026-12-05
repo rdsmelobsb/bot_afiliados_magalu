@@ -317,6 +317,39 @@ class TestInstagramPublisher(unittest.TestCase):
         self.assertEqual(parent_data.get("media_type"), "CAROUSEL")
         self.assertEqual(parent_data.get("children"), "child_1,child_2")
 
+    def test_legendas_ig_bloqueiam_economia_irrisoria_abaixo_de_5_porcento(self):
+        op_irrisoria = {
+            "nome_produto": "iPhone 17 256GB",
+            "loja": "Amazon Brasil",
+            "preco_atual": 6221.00,
+            "preco_medio_historico": 6266.90,
+            "percentual_desconto": 0.0,
+            "menor_preco_historico": False,
+            "copy_venda": {"titulo": "iPhone 17 256GB", "corpo": "Estoque verificado.", "cta": "Link na bio"},
+        }
+        leg_reel = instagram_publisher.formatar_legenda_ig(op_irrisoria, preco_antigo=6266.90)
+        self.assertNotIn("Economize R$ 4", leg_reel)
+        self.assertNotIn("De: R$ 6266.90", leg_reel)
+
+        op_real = {
+            "nome_produto": "SSD NVMe 1TB",
+            "loja": "Mercado Livre",
+            "preco_atual": 349.90,
+            "preco_medio_historico": 489.90,
+            "percentual_desconto": 28.6,
+            "menor_preco_historico": False,
+            "copy_venda": {"titulo": "SSD NVMe 1TB 28% OFF", "corpo": "Queda real.", "cta": "Link na bio"},
+        }
+        leg_real = instagram_publisher.formatar_legenda_ig(op_real, preco_antigo=489.90)
+        self.assertIn("Economize R$ 140", leg_real)
+
+        leg_car = instagram_publisher.formatar_legenda_carrossel_ig([
+            (op_irrisoria, b"x", 6266.90, "https://amz.test/ip17"),
+            (op_real, b"x", 489.90, "https://ml.test/ssd"),
+        ])
+        self.assertNotIn("economia de R$ 4", leg_car)
+        self.assertIn("economia de R$ 140", leg_car)
+
 
 if __name__ == "__main__":
     unittest.main()
