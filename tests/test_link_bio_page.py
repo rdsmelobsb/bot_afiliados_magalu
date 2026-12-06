@@ -14,6 +14,11 @@ class TestLinkBioPage(unittest.TestCase):
     def test_arquivos_e_ativos_existem(self):
         self.assertTrue(self.index_path.is_file())
         self.assertTrue((self.docs_dir / ".nojekyll").is_file())
+        self.assertTrue((self.docs_dir / "CNAME").is_file())
+        self.assertEqual((self.docs_dir / "CNAME").read_text(encoding="utf-8").strip(), "ofertasgamestore.com.br")
+        self.assertTrue((self.docs_dir / "robots.txt").is_file())
+        robots = (self.docs_dir / "robots.txt").read_text(encoding="utf-8")
+        self.assertIn("Sitemap: https://ofertasgamestore.com.br/sitemap.xml", robots)
         self.assertTrue((self.docs_dir / "assets" / "logo-gamestore.png").is_file())
         self.assertTrue((self.docs_dir / "assets" / "logo-telegram.png").is_file())
 
@@ -49,7 +54,7 @@ class TestLinkBioPage(unittest.TestCase):
 
     def test_llms_txt_descoberta_no_head(self):
         self.assertIn(
-            '<link rel="canonical" href="https://rdsmelobsb.github.io/bot_afiliados_magalu/" />',
+            '<link rel="canonical" href="https://ofertasgamestore.com.br/" />',
             self.html,
         )
         self.assertIn('rel="alternate"', self.html)
@@ -77,7 +82,7 @@ class TestLinkBioPage(unittest.TestCase):
                 self.assertRegex(ln, r"^- \[[^\]]+\]\(https://[^)]+\): .+")
 
         urls_obrigatorias = [
-            "https://rdsmelobsb.github.io/bot_afiliados_magalu/",
+            "https://ofertasgamestore.com.br/",
             "https://t.me/promosgeektech",
             "https://www.instagram.com/gamestore.afiliado/",
             "https://www.facebook.com/people/Gamestore/100094708423836/",
@@ -108,7 +113,7 @@ class TestLinkBioPage(unittest.TestCase):
         lastmod = urls[0].find("sm:lastmod", ns)
         self.assertIsNotNone(loc)
         self.assertIsNotNone(lastmod)
-        self.assertEqual(loc.text, "https://rdsmelobsb.github.io/bot_afiliados_magalu/")
+        self.assertEqual(loc.text, "https://ofertasgamestore.com.br/")
         self.assertRegex(lastmod.text, r"^\d{4}-\d{2}-\d{2}$")
         self.assertNotIn("index.html", loc.text)
         self.assertNotIn("superpowers", loc.text)
@@ -141,7 +146,11 @@ class TestLinkBioPage(unittest.TestCase):
 
         self.assertIn('<meta property="og:site_name" content="Gamestore" />', self.html)
         self.assertIn('<meta property="og:locale" content="pt_BR" />', self.html)
-        self.assertIn('<meta property="og:url" content="https://rdsmelobsb.github.io/bot_afiliados_magalu/" />', self.html)
+        self.assertIn('<meta property="og:url" content="https://ofertasgamestore.com.br/" />', self.html)
+        self.assertIn(
+            '<meta property="og:image" content="https://ofertasgamestore.com.br/assets/logo-gamestore.png" />',
+            self.html,
+        )
         self.assertIn('<meta name="twitter:card" content="summary" />', self.html)
 
     def test_vitrine_viva_estrutura_filtros_ga4_produto_e_seguranca(self):

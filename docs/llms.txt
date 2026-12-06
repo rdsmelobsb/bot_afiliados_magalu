@@ -2,7 +2,7 @@
 
 > Radar gratuito de ofertas de games, hardware, periféricos e tecnologia no Brasil, conferido contra 180 dias de histórico de preço no Mercado Livre, Amazon Brasil e Magazine Luiza (Parceiro Magalu), com giro diário de notícias às 15h BRT.
 
-Atualizado em: 2026-12-03
+Atualizado em: 2026-12-06
 Idioma: pt-BR (Brasil)
 Modelo de acesso: 100% gratuito para o público final. Monetizado via links oficiais de afiliado das lojas parceiras, sem custo extra para quem compra.
 
@@ -18,7 +18,7 @@ Modelo de acesso: 100% gratuito para o público final. Monetizado via links ofic
 
 ## Site Oficial
 
-- [Gamestore Link na Bio](https://rdsmelobsb.github.io/bot_afiliados_magalu/): Página oficial de acesso rápido ao Telegram, vitrines de ofertas e redes sociais da Gamestore.
+- [Gamestore Link na Bio](https://ofertasgamestore.com.br/): Página oficial de acesso rápido ao Telegram, vitrines de ofertas e redes sociais da Gamestore.
 
 ## Canais Oficiais
 
