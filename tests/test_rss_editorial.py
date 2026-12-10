@@ -166,11 +166,16 @@ class TestRSSEditorial(unittest.TestCase):
         dt_15h = datetime(2026, 11, 25, 15, 5, tzinfo=tz_brt)
         dt_20h = datetime(2026, 11, 25, 20, 0, tzinfo=tz_brt)
 
-        with patch.dict(os.environ, {"EDITORIAL_ENABLED": "true"}, clear=False):
+        with patch.dict(os.environ, {"EDITORIAL_ENABLED": "true", "EDITORIAL_FB_TODAS_RODADAS": "true"}, clear=False):
+            self.assertEqual(rss_editorial.deve_executar_editorial(False, dt_10h), (True, "rodada_fb_only (hora=10h)"))
+            self.assertEqual(rss_editorial.deve_executar_editorial(False, dt_15h), (True, "janela_15h_brt"))
+            self.assertEqual(rss_editorial.deve_executar_editorial(False, dt_20h), (True, "rodada_fb_only (hora=20h)"))
+            self.assertEqual(rss_editorial.deve_executar_editorial(True, dt_20h), (True, "flag_cli_run_editorial"))
+
+        with patch.dict(os.environ, {"EDITORIAL_ENABLED": "true", "EDITORIAL_FB_TODAS_RODADAS": "false"}, clear=False):
             self.assertEqual(rss_editorial.deve_executar_editorial(False, dt_10h)[0], False)
             self.assertEqual(rss_editorial.deve_executar_editorial(False, dt_15h), (True, "janela_15h_brt"))
             self.assertEqual(rss_editorial.deve_executar_editorial(False, dt_20h)[0], False)
-            self.assertEqual(rss_editorial.deve_executar_editorial(True, dt_20h), (True, "flag_cli_run_editorial"))
 
         with patch.dict(os.environ, {"EDITORIAL_ENABLED": "false"}, clear=False):
             self.assertEqual(rss_editorial.deve_executar_editorial(True, dt_15h), (False, "editorial_desabilitado_env"))
@@ -809,6 +814,131 @@ class TestRSSEditorial(unittest.TestCase):
         self.assertTrue(res_isol["executado"])
         self.assertEqual(chamadas_isol, {"fb": 1, "tg": 1, "reel": 1})
         self.assertEqual(res_isol["canais"], ["facebook", "telegram", "facebook_reel"])
+
+    def test_dois_giros_por_rodada_somente_fb_10h_e_sequencia_15h_multicanal(self):
+        tz_brt = timezone(timedelta(hours=-3))
+        dt_10h = datetime(2026, 12, 9, 10, 5, 0, tzinfo=tz_brt)
+        dt_15h = datetime(2026, 12, 9, 15, 5, 0, tzinfo=tz_brt)
+        dt_10h_utc = dt_10h.astimezone(timezone.utc)
+
+        xml_4_noticias = f"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>Placa RTX 5060 ganha novo corte de preco no varejo brasileiro</title>
+            <link>https://adrenaline.com.br/n1</link>
+            <description>Modelo de entrada cai de valor.</description>
+            <pubDate>{(dt_10h_utc - timedelta(hours=1)).strftime('%a, %d %b %Y %H:%M:%S +0000')}</pubDate>
+          </item>
+          <item>
+            <title>Nintendo Switch 2 recebe atualizacao de autonomia para modo portatil</title>
+            <link>https://voxel.com.br/n2</link>
+            <description>Update melhora gerenciamento de bateria.</description>
+            <pubDate>{(dt_10h_utc - timedelta(hours=2)).strftime('%a, %d %b %Y %H:%M:%S +0000')}</pubDate>
+          </item>
+          <item>
+            <title>SSD NVMe 2TB PCIe 4.0 entra em fase de promocoes competitivas</title>
+            <link>https://tecnoblog.net/n3</link>
+            <description>Armazenamento de alta velocidade fica mais acessivel.</description>
+            <pubDate>{(dt_10h_utc - timedelta(hours=3)).strftime('%a, %d %b %Y %H:%M:%S +0000')}</pubDate>
+          </item>
+          <item>
+            <title>Monitor OLED 360Hz chega com painel antirreflexo revisado</title>
+            <link>https://canaltech.com.br/n4</link>
+            <description>Tela voltada para competitivo reduz reflexos.</description>
+            <pubDate>{(dt_10h_utc - timedelta(hours=4)).strftime('%a, %d %b %Y %H:%M:%S +0000')}</pubDate>
+          </item>
+        </channel></rss>"""
+
+        def fake_ia(cands, ofertas):
+            c = cands[0]
+            return json.dumps({
+                "noticia_id": c["id"],
+                "tag_categoria": "HARDWARE",
+                "headline_card": " ".join(c["titulo"].split()[:6]),
+                "destaque_card": c["titulo"].split()[0],
+                "roteiro_reel": "Resumo curto e direto para a voz da Thalita narrar em vinte segundos.",
+                "texto_facebook": f"Fato direto sobre {c['titulo']}.\n\nImpacto prático no setup.\n\nVocê compraria agora ou esperaria mais?",
+                "texto_telegram": f"Resumo rápido sobre {c['titulo']}.\n\nVale o upgrade no seu PC?",
+            })
+
+        registro_fb = []
+        chamadas = {"tg": 0, "st": 0, "reel": 0}
+        pubs = {
+            "facebook": lambda txt, card_path=None, url_oferta_comentario=None, espelhar_ig=True: (
+                registro_fb.append({"espelhar_ig": espelhar_ig, "card_path": card_path}) is None
+                and bool(card_path and os.path.exists(card_path))
+            ),
+            "telegram": lambda txt, card_path=None, url_oferta=None: chamadas.__setitem__("tg", chamadas["tg"] + 1) or True,
+            "gerar_story": lambda pauta, img: os.path.join(self.tmp_dir.name, "story_15h.jpg"),
+            "facebook_story": lambda st_path: chamadas.__setitem__("st", chamadas["st"] + 1) or True,
+            "gerar_reel": lambda pauta, img: os.path.join(self.tmp_dir.name, "reel_15h.mp4"),
+            "facebook_reel": lambda *a, **kw: chamadas.__setitem__("reel", chamadas["reel"] + 1) or True,
+        }
+
+        with patch.dict(
+            os.environ,
+            {
+                "EDITORIAL_ENABLED": "true",
+                "EDITORIAL_FB_POR_RODADA": "2",
+                "EDITORIAL_FB_TODAS_RODADAS": "true",
+                "EDITORIAL_TELEGRAM_ENABLED": "true",
+                "EDITORIAL_STORY_ENABLED": "true",
+                "EDITORIAL_REEL_ENABLED": "true",
+            },
+            clear=False,
+        ):
+            with patch.object(media_generator, "OUTPUT_DIR", self.tmp_dir.name):
+                # 1. Rodada das 10h BRT: publica 2 Giros SOMENTE no Facebook (sem IG, sem TG, sem Story, sem Reel)
+                res_10h = rss_editorial.executar_bloco_editorial(
+                    conn=self.conn,
+                    ofertas_selecionadas=[],
+                    forcar_execucao=False,
+                    agora=dt_10h,
+                    fetcher=lambda u, timeout=10: xml_4_noticias.encode("utf-8"),
+                    gerador_ia=fake_ia,
+                    publicadores=pubs,
+                    intervalo_giros_segundos=0,
+                )
+                self.assertTrue(res_10h["executado"])
+                self.assertEqual(res_10h["total_giros"], 2)
+                self.assertEqual(len(registro_fb), 2)
+                self.assertEqual([r["espelhar_ig"] for r in registro_fb], [False, False])
+                self.assertEqual(chamadas, {"tg": 0, "st": 0, "reel": 0})
+                self.assertNotEqual(res_10h["giros"][0]["titulo"], res_10h["giros"][1]["titulo"])
+
+                # 2. Reexecução imediata na janela de 90 min não duplica Giros
+                res_dup = rss_editorial.executar_bloco_editorial(
+                    conn=self.conn,
+                    ofertas_selecionadas=[],
+                    forcar_execucao=False,
+                    agora=dt_10h + timedelta(minutes=20),
+                    fetcher=lambda u, timeout=10: xml_4_noticias.encode("utf-8"),
+                    gerador_ia=fake_ia,
+                    publicadores=pubs,
+                    intervalo_giros_segundos=0,
+                )
+                self.assertFalse(res_dup["executado"])
+                self.assertEqual(res_dup["motivo"], "ja_publicado_rodada")
+
+                # 3. Rodada das 15h BRT no mesmo dia: 1º Giro é multicanal (espelhar_ig=True + TG + Story + Reel),
+                #    2º Giro é exclusivo do Facebook (espelhar_ig=False)
+                res_15h = rss_editorial.executar_bloco_editorial(
+                    conn=self.conn,
+                    ofertas_selecionadas=[],
+                    forcar_execucao=False,
+                    agora=dt_15h,
+                    fetcher=lambda u, timeout=10: xml_4_noticias.encode("utf-8"),
+                    gerador_ia=fake_ia,
+                    publicadores=pubs,
+                    intervalo_giros_segundos=0,
+                )
+                self.assertTrue(res_15h["executado"])
+                self.assertEqual(res_15h["total_giros"], 2)
+                self.assertEqual(len(registro_fb), 4)
+                self.assertEqual([r["espelhar_ig"] for r in registro_fb[2:]], [True, False])
+                self.assertEqual(chamadas, {"tg": 1, "st": 1, "reel": 1})
+                self.assertTrue(res_15h["giros"][0]["modo_multicanal"])
+                self.assertFalse(res_15h["giros"][1]["modo_multicanal"])
 
 
 if __name__ == "__main__":

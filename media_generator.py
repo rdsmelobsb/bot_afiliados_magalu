@@ -2586,7 +2586,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
 
     # 3 cartões de benefício (quebra real por pixels)
     beneficios = [
-        ("1. LINK NA BIO", "Acesse @gamestore.afiliado e clique no Link na Bio para ir direto às vitrines oficiais."),
+        ("1. LINKS OFICIAIS", "No 1º comentário (Facebook) ou no Link na Bio em @gamestore.afiliado."),
         ("2. TELEGRAM VIP", "Entre grátis em @promosgeektech: Top 10 achados às 10h, 15h e 20h BRT."),
         ("3. ZERO METADE DO DOBRO", "Todo item é comparado com a mediana dos últimos 180 dias antes de sair."),
     ]

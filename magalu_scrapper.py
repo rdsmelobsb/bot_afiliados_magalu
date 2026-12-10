@@ -2652,7 +2652,7 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     return "\n".join(linhas)
 
 
-def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts=3, intervalo_segundos=6):
+def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts=1, intervalo_segundos=6):
     """
     Publica as melhores ofertas na Página do Facebook via Meta Graph API (100% gratuito):
       1. Sobe foto JPEG real (via Pillow, funciona para ML e Magalu) com legenda limpa (SEM link).
@@ -2672,7 +2672,7 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
     try:
         max_posts = max(1, int(os.getenv("FACEBOOK_MAX_POSTS", str(max_posts))))
     except ValueError:
-        max_posts = 3
+        max_posts = 1
 
     # Descobre automaticamente o PAGE_ID e garante que estamos usando um Token de Página
     # (Se o secret for um Token de Usuário com pages_show_list, troca automaticamente via /me/accounts)
@@ -2824,6 +2824,169 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
     return sucessos
 
 
+def formatar_legenda_top3_facebook(ofertas):
+    """Monta legenda limpa (SEM URLs) para o post multi-foto Top 3 Achados da noite no Facebook Gamestore."""
+    linhas = [
+        "📊 RADAR 180D • TOP 3 ACHADOS DA NOITE",
+        "Preços conferidos contra a mediana dos últimos 180 dias — zero metade do dobro.",
+        "",
+    ]
+    for idx, item in enumerate(list(ofertas or [])[:3], start=1):
+        op = item[0] if isinstance(item, (tuple, list)) else item
+        preco_ant = item[2] if isinstance(item, (tuple, list)) and len(item) >= 3 else (op or {}).get("preco_antigo")
+        copy = (op or {}).get("copy_venda", {}) or {}
+        nome = re.sub(r"https?://\S+", "", str(copy.get("titulo") or (op or {}).get("nome_produto") or f"Oferta #{idx}")).strip()
+        if len(nome) > 68:
+            nome = nome[:65].rsplit(" ", 1)[0] + "..."
+        preco_atual = float((op or {}).get("preco_atual", 0.0) or 0.0)
+        loja_raw = str((op or {}).get("loja", "") or "").lower()
+        if "amazon" in loja_raw:
+            loja_tag = "🟠 Amazon BR"
+        elif "mercado" in loja_raw:
+            loja_tag = "🟡 Mercado Livre"
+        else:
+            loja_tag = "🔵 Magalu"
+        selo = " • 📉 Mínima 180D" if (op or {}).get("menor_preco_historico") else ""
+        ref = float(preco_ant or 0.0)
+        if ref <= preco_atual:
+            ref = float((op or {}).get("preco_medio_historico") or 0.0)
+        eco_val = round(ref - preco_atual, 2) if (preco_atual > 0 and ref > preco_atual) else 0.0
+        eco_pct = round((eco_val / ref) * 100.0, 2) if (ref > 0 and eco_val > 0) else 0.0
+        eco_ok = (eco_pct >= 5.0) and (eco_val >= 15.0 or eco_pct >= 10.0)
+        eco_txt = f" (economia de R$ {eco_val:.0f})" if eco_ok else ""
+        linhas.append(f"{idx}. {nome} — R$ {preco_atual:.2f}{eco_txt} [{loja_tag}{selo}]")
+
+    linhas.extend([
+        "",
+        "💬 Os 3 links oficiais com rastreamento estão no 1º comentário abaixo!",
+        "📢 Alertas mais rápidos às 10h, 15h e 20h no Telegram: @promosgeektech",
+        "",
+        "#Radar180D #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
+    ])
+    return "\n".join(linhas)
+
+
+def formatar_comentario_links_top3_facebook(ofertas):
+    """Monta o 1º comentário com os 3 links oficiais de afiliado do Top 3 Noturno."""
+    emojis = ("1️⃣", "2️⃣", "3️⃣")
+    linhas = ["🛒 Links oficiais dos Top 3 Achados da Noite:"]
+    links_adicionados = 0
+    for idx, item in enumerate(list(ofertas or [])[:3]):
+        op = item[0] if isinstance(item, (tuple, list)) else item
+        url_op = (
+            item[3]
+            if isinstance(item, (tuple, list)) and len(item) >= 4 and item[3]
+            else (op or {}).get("url_afiliado")
+        )
+        url_limpa = str(url_op or "").strip()
+        if not url_limpa:
+            continue
+        copy = (op or {}).get("copy_venda", {}) or {}
+        nome = str(copy.get("titulo") or (op or {}).get("nome_produto") or f"Oferta #{idx + 1}").strip()
+        if len(nome) > 55:
+            nome = nome[:52].rsplit(" ", 1)[0] + "..."
+        preco_atual = float((op or {}).get("preco_atual", 0.0) or 0.0)
+        preco_txt = f" (R$ {preco_atual:.2f})" if preco_atual > 0 else ""
+        linhas.append(f"{emojis[idx]} {nome}{preco_txt}: {url_limpa}")
+        links_adicionados += 1
+    return "\n".join(linhas) if links_adicionados > 0 else ""
+
+
+def publicar_top3_noite_facebook(
+    page_id,
+    page_token,
+    slides_paths,
+    ofertas_escolhidas,
+    http_post=None,
+    sleep_segundos=2,
+):
+    """
+    Publica o Top 3 Achados da Noite no Feed da Página do Facebook como post multi-foto
+    (`published=false` em /photos -> `attached_media` em /feed) e posta os 3 links no 1º comentário.
+    """
+    if not page_id or not page_token or not slides_paths:
+        return None
+    post_fn = http_post or requests.post
+    photo_ids = []
+
+    for slide_path in list(slides_paths):
+        if not slide_path or not os.path.exists(slide_path):
+            continue
+        try:
+            with open(slide_path, "rb") as f_sl:
+                img_bytes = f_sl.read()
+            resp_ph = post_fn(
+                f"https://graph.facebook.com/v21.0/{page_id}/photos",
+                data={"published": "false", "access_token": page_token},
+                files={"source": (os.path.basename(slide_path), img_bytes, "image/jpeg")},
+                timeout=20,
+            )
+            if getattr(resp_ph, "status_code", 0) == 200:
+                pid = (resp_ph.json() or {}).get("id")
+                if pid:
+                    photo_ids.append(str(pid))
+            else:
+                logging.warning(
+                    f"📘 [FB Top 3] Falha ao subir slide {os.path.basename(slide_path)} "
+                    f"({getattr(resp_ph, 'status_code', 0)}): {getattr(resp_ph, 'text', '')[:200]}"
+                )
+        except Exception as err_ph:
+            logging.warning(f"📘 [FB Top 3] Exceção ao subir slide {slide_path}: {err_ph}")
+
+    if len(photo_ids) < 2:
+        logging.warning(f"📘 [FB Top 3] Slides insuficientes no Facebook ({len(photo_ids)}). Abortando álbum.")
+        return None
+
+    payload_feed = {
+        "message": formatar_legenda_top3_facebook(ofertas_escolhidas),
+        "access_token": page_token,
+    }
+    for idx_m, pid in enumerate(photo_ids):
+        payload_feed[f"attached_media[{idx_m}]"] = json.dumps({"media_fbid": pid})
+
+    post_id = None
+    try:
+        resp_feed = post_fn(
+            f"https://graph.facebook.com/v21.0/{page_id}/feed",
+            data=payload_feed,
+            timeout=25,
+        )
+        if getattr(resp_feed, "status_code", 0) == 200:
+            post_id = (resp_feed.json() or {}).get("id")
+            logging.info(f"📘 [FB Top 3] Álbum Top 3 Achados publicado no Facebook (post_id: {post_id})!")
+        else:
+            logging.warning(
+                f"📘 [FB Top 3] Falha ao publicar /feed multi-foto ({getattr(resp_feed, 'status_code', 0)}): "
+                f"{getattr(resp_feed, 'text', '')[:240]}"
+            )
+            return None
+    except Exception as err_feed:
+        logging.warning(f"📘 [FB Top 3] Exceção ao publicar álbum no /feed: {err_feed}")
+        return None
+
+    comentario_links = formatar_comentario_links_top3_facebook(ofertas_escolhidas)
+    if post_id and comentario_links:
+        if sleep_segundos and sleep_segundos > 0:
+            time.sleep(sleep_segundos)
+        try:
+            resp_comm = post_fn(
+                f"https://graph.facebook.com/v21.0/{post_id}/comments",
+                data={"message": comentario_links, "access_token": page_token},
+                timeout=15,
+            )
+            if getattr(resp_comm, "status_code", 0) == 200:
+                logging.info(f"💬 [FB Top 3] 1º comentário com os 3 links publicado no post {post_id}!")
+            else:
+                logging.warning(
+                    f"📘 [FB Top 3] Falha ao comentar links ({getattr(resp_comm, 'status_code', 0)}): "
+                    f"{getattr(resp_comm, 'text', '')[:200]}"
+                )
+        except Exception as err_comm:
+            logging.warning(f"📘 [FB Top 3] Exceção ao comentar links do Top 3: {err_comm}")
+
+    return post_id
+
+
 def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, max_reels=1, max_stories=2):
     """
     Gera criativos verticais 9:16 (1080x1920) com Pillow + ffmpeg e publica automaticamente
@@ -2908,8 +3071,9 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
     # Pré-seleciona ofertas com foto válida baixada (nunca publica Reel/Story com caixa branca vazia)
     top_ofertas_com_foto = []
-    carrossel_habilitado = str(os.getenv("IG_CAROUSEL_ENABLED", "true")).strip().lower() in ("1", "true", "yes", "on", "sim")
-    limite_necessario = max(5 if carrossel_habilitado else 0, max_reels, max_stories)
+    carrossel_habilitado = _env_bool_flag("IG_CAROUSEL_ENABLED", True)
+    fb_top3_habilitado = _env_bool_flag("FB_TOP3_NOITE_ENABLED", True)
+    limite_necessario = max(5 if (carrossel_habilitado or fb_top3_habilitado) else 0, max_reels, max_stories)
     for op in candidatas_ordenadas:
         sku = str(op.get("sku_selecionado", ""))
         url_op = str(op.get("url_afiliado", "") or "").strip()
@@ -3087,35 +3251,46 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
         time.sleep(3)
 
-    # --- 3. INSTAGRAM CARROSSEL LIGHT 4:5 ("RADAR DO DIA • TOP 3") — 1x/dia às 20h BRT (isolado) ---
+    # --- 3. TOP 3 RADAR DO DIA ("RADAR 180D • TOP 3 ACHADOS") — 1x/dia à noite (20h BRT) no Facebook e Instagram ---
     try:
-        import instagram_publisher
-        if (
-            instagram_publisher.ig_habilitado()
-            and carrossel_habilitado
-            and len(top_ofertas_com_foto) >= 2
-        ):
+        try:
+            import instagram_publisher
+            ig_carrossel_ativo = instagram_publisher.ig_habilitado() and carrossel_habilitado
+        except Exception:
+            instagram_publisher = None
+            ig_carrossel_ativo = False
+
+        if (fb_top3_habilitado or ig_carrossel_ativo) and len(top_ofertas_com_foto) >= 2:
             tz_brt = timezone(timedelta(hours=-3))
             agora_brt_dt = datetime.now(tz_brt)
             hoje_str = agora_brt_dt.strftime("%Y-%m-%d")
-            forcar_car = str(os.getenv("IG_CAROUSEL_FORCE", "false")).strip().lower() in ("1", "true", "yes", "on", "sim")
-            na_janela_20h = (18 <= agora_brt_dt.hour <= 23) or forcar_car
+            forcar_fb_top3 = _env_bool_flag("FB_TOP3_NOITE_FORCE", False)
+            forcar_ig_car = _env_bool_flag("IG_CAROUSEL_FORCE", False)
+            na_janela_20h = 18 <= agora_brt_dt.hour <= 23
 
-            ja_postou_hoje = False
-            if na_janela_20h and not forcar_car:
+            deve_fb_top3 = fb_top3_habilitado and (na_janela_20h or forcar_fb_top3)
+            deve_ig_car = ig_carrossel_ativo and (na_janela_20h or forcar_ig_car)
+
+            if deve_fb_top3 or deve_ig_car:
                 conn_meta = None
                 try:
                     conn_meta = storage_db.conectar_db()
                     storage_db.inicializar_db(conn_meta)
-                    ultimo_dia, _ = storage_db.obter_metadado(conn_meta, "ig_carrossel_ultimo_dia")
-                    ja_postou_hoje = (str(ultimo_dia or "").strip() == hoje_str)
+                    if deve_fb_top3 and not forcar_fb_top3:
+                        ultimo_fb, _ = storage_db.obter_metadado(conn_meta, "fb_top3_noite_ultimo_dia")
+                        if str(ultimo_fb or "").strip() == hoje_str:
+                            deve_fb_top3 = False
+                    if deve_ig_car and not forcar_ig_car:
+                        ultimo_ig, _ = storage_db.obter_metadado(conn_meta, "ig_carrossel_ultimo_dia")
+                        if str(ultimo_ig or "").strip() == hoje_str:
+                            deve_ig_car = False
                 except Exception as meta_err:
-                    logging.debug(f"Aviso ao consultar trava diária do Carrossel IG: {meta_err}")
+                    logging.debug(f"Aviso ao consultar travas diárias do Top 3 noturno: {meta_err}")
                 finally:
                     if conn_meta is not None:
                         conn_meta.close()
 
-            if na_janela_20h and not ja_postou_hoje:
+            if deve_fb_top3 or deve_ig_car:
                 # Seleciona até 3 ofertas priorizando diversidade de lojas (ML + Magalu + Amazon BR)
                 escolhidas_car = []
                 lojas_vistas = set()
@@ -3138,24 +3313,48 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                     output_dir=os.path.join(OUTPUT_DIR, "carrossel_radar"),
                 )
                 if len(slides_paths) >= 2:
-                    legenda_car = instagram_publisher.formatar_legenda_carrossel_ig(escolhidas_car)
-                    car_id = instagram_publisher.publicar_carrossel_local_no_ig(
-                        page_id, page_token, slides_paths, legenda_car
-                    )
-                    if car_id:
-                        conn_meta = None
+                    if deve_fb_top3:
                         try:
-                            conn_meta = storage_db.conectar_db()
-                            storage_db.inicializar_db(conn_meta)
-                            storage_db.definir_metadado(conn_meta, "ig_carrossel_ultimo_dia", hoje_str)
-                            conn_meta.commit()
-                        except Exception as meta_save_err:
-                            logging.debug(f"Aviso ao gravar trava diária do Carrossel IG: {meta_save_err}")
-                        finally:
-                            if conn_meta is not None:
-                                conn_meta.close()
+                            fb_top3_id = publicar_top3_noite_facebook(
+                                page_id, page_token, slides_paths, escolhidas_car
+                            )
+                            if fb_top3_id:
+                                conn_meta = None
+                                try:
+                                    conn_meta = storage_db.conectar_db()
+                                    storage_db.inicializar_db(conn_meta)
+                                    storage_db.definir_metadado(conn_meta, "fb_top3_noite_ultimo_dia", hoje_str)
+                                    conn_meta.commit()
+                                except Exception as meta_save_err:
+                                    logging.debug(f"Aviso ao gravar trava diária do Top 3 FB: {meta_save_err}")
+                                finally:
+                                    if conn_meta is not None:
+                                        conn_meta.close()
+                        except Exception as fb_top3_err:
+                            logging.warning(f"⚠️ [FB Top 3] Falha isolada no Top 3 Noturno: {fb_top3_err}")
+
+                    if deve_ig_car and instagram_publisher is not None:
+                        try:
+                            legenda_car = instagram_publisher.formatar_legenda_carrossel_ig(escolhidas_car)
+                            car_id = instagram_publisher.publicar_carrossel_local_no_ig(
+                                page_id, page_token, slides_paths, legenda_car
+                            )
+                            if car_id:
+                                conn_meta = None
+                                try:
+                                    conn_meta = storage_db.conectar_db()
+                                    storage_db.inicializar_db(conn_meta)
+                                    storage_db.definir_metadado(conn_meta, "ig_carrossel_ultimo_dia", hoje_str)
+                                    conn_meta.commit()
+                                except Exception as meta_save_err:
+                                    logging.debug(f"Aviso ao gravar trava diária do Carrossel IG: {meta_save_err}")
+                                finally:
+                                    if conn_meta is not None:
+                                        conn_meta.close()
+                        except Exception as ig_car_err:
+                            logging.warning(f"⚠️ [IG Carrossel] Falha isolada no Carrossel Light 4:5: {ig_car_err}")
     except Exception as car_err:
-        logging.warning(f"⚠️ [IG Carrossel] Falha isolada no Carrossel Light 4:5: {car_err}")
+        logging.warning(f"⚠️ [Top 3 Noturno] Falha isolada no bloco Top 3: {car_err}")
 
     logging.info(f"🎬📱 Finalizado Meta Vertical: {reels_ok}/{max_reels} Reels e {stories_ok}/{max_stories} Stories publicados!")
     return reels_ok, stories_ok
@@ -3920,11 +4119,11 @@ if __name__ == "__main__":
             intervalo_segundos=6
         ) or 0
 
-        # 📘 DISPARO AUTOMÁTICO NA PÁGINA DO FACEBOOK — 100% Gratuito (Top 3 foto limpa + link no 1º comentário)
+        # 📘 DISPARO AUTOMÁTICO NA PÁGINA DO FACEBOOK — 100% Gratuito (Top 1 oferta no Feed + link no 1º comentário; Giros e Top 3 em blocos próprios)
         posts_facebook = disparar_facebook_page(
             oportunidades_dict=oportunidades_dict,
             df_todos_produtos=df_produtos,
-            max_posts=3,
+            max_posts=1,
             intervalo_segundos=6
         ) or 0
 

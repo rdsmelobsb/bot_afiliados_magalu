@@ -1,5 +1,6 @@
 from email.utils import parsedate_to_datetime
 from html import unescape
+import inspect
 from io import BytesIO
 import json
 import logging
@@ -140,11 +141,27 @@ def agora_brt(agora=None):
     return agora.astimezone(tz_brt)
 
 
+def eh_janela_multicanal_15h(agora=None):
+    """Retorna True quando o horário BRT está na janela multicanal das 15h (14:00..16:59)."""
+    dt_brt = agora_brt(agora)
+    return 14 <= dt_brt.hour <= 16
+
+
+def _obter_qtd_giros_fb_rodada(padrao=2):
+    """Lê EDITORIAL_FB_POR_RODADA (default 2, clamp 0..5)."""
+    raw = os.getenv("EDITORIAL_FB_POR_RODADA", str(padrao)).strip()
+    try:
+        return max(0, min(5, int(raw)))
+    except ValueError:
+        return int(padrao)
+
+
 def deve_executar_editorial(forcar_execucao=False, agora=None, editorial_enabled=None):
     """
     Controla execução do bloco editorial:
       - Feature flag EDITORIAL_ENABLED (default true)
-      - Janela diária das 15h BRT (14:00..16:59 BRT) ou --run-editorial
+      - Janela multicanal das 15h BRT (14:00..16:59 BRT) ou --run-editorial
+      - Rodadas Facebook-only (10h/20h) quando EDITORIAL_FB_TODAS_RODADAS=true e EDITORIAL_FB_POR_RODADA > 0
     """
     habilitado = (
         _env_bool("EDITORIAL_ENABLED", default=True)
@@ -160,6 +177,9 @@ def deve_executar_editorial(forcar_execucao=False, agora=None, editorial_enabled
     dt_brt = agora_brt(agora)
     if 14 <= dt_brt.hour <= 16:
         return True, "janela_15h_brt"
+
+    if _obter_qtd_giros_fb_rodada() > 0 and _env_bool("EDITORIAL_FB_TODAS_RODADAS", default=True):
+        return True, f"rodada_fb_only (hora={dt_brt.hour:02d}h)"
 
     return False, f"fora_janela_15h_brt (hora={dt_brt.hour:02d}h)"
 
@@ -586,13 +606,42 @@ def filtrar_pautas_ineditas(conn, candidatos, dias=7, agora=None):
 
 
 def editorial_ja_publicado_hoje(conn, agora=None):
-    """Evita duplicar pauta editorial no mesmo dia BRT caso a janela das 15h rode mais de uma vez."""
+    """Verifica se existe ao menos 1 pauta editorial publicada no dia BRT atual."""
     hoje_brt = agora_brt(agora).strftime("%Y-%m-%d")
     row = conn.execute(
         "SELECT id FROM pautas_rss WHERE substr(publicado_em, 1, 10) = ? LIMIT 1",
         (hoje_brt,),
     ).fetchone()
     return row is not None
+
+
+def editorial_multicanal_ja_publicado_hoje(conn, agora=None):
+    """
+    Verifica se o pacote multicanal diário (Telegram / Story / Reel) já saiu hoje em BRT.
+    Giros exclusivos do Facebook (canais_postados='facebook') nas rodadas das 10h/20h
+    não bloqueiam o disparo multicanal das 15h.
+    """
+    hoje_brt = agora_brt(agora).strftime("%Y-%m-%d")
+    rows = conn.execute(
+        "SELECT canais_postados FROM pautas_rss WHERE substr(publicado_em, 1, 10) = ?",
+        (hoje_brt,),
+    ).fetchall()
+    for row in rows:
+        canais = {c.strip().lower() for c in str(row["canais_postados"] or "").split(",") if c.strip()}
+        if canais & {"telegram", "facebook_story", "facebook_reel"}:
+            return True
+    return False
+
+
+def contar_pautas_rss_janela_recente(conn, agora=None, minutos=90):
+    """Conta quantos Giros já foram publicados na janela recente para evitar duplicação na mesma rodada."""
+    ref_local = agora_brt(agora).replace(tzinfo=None)
+    limite_iso = (ref_local - timedelta(minutes=max(1, int(minutos)))).isoformat()
+    row = conn.execute(
+        "SELECT COUNT(*) AS total FROM pautas_rss WHERE publicado_em >= ? AND publicado_em <= ?",
+        (limite_iso, ref_local.isoformat()),
+    ).fetchone()
+    return int(row["total"]) if row else 0
 
 
 def sanitizar_texto_sem_urls(texto, max_chars=None):
@@ -1046,10 +1095,11 @@ def publicar_editorial_threads(texto_threads):
         return False
 
 
-def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comentario=None):
+def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comentario=None, espelhar_ig=True):
     """
     Publica Card 4:5 editorial na Página Gamestore (/{page_id}/photos) sem link no texto.
     Se houver match real de oferta, publica o link de afiliado no 1º comentário.
+    Espelha no Feed do Instagram somente quando espelhar_ig=True (1º Giro das 15h).
     """
     page_id, page_token = _resolver_facebook_page_auth()
     if not page_id or not page_token or not str(texto_facebook or "").strip():
@@ -1077,13 +1127,14 @@ def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comen
                 photo_id_fb = dp.get("id")
                 post_id = dp.get("post_id") or photo_id_fb
                 logging.info(f"📘 Card 4:5 editorial publicado no Facebook Gamestore (post_id: {post_id})!")
-                try:
-                    import instagram_publisher
-                    if instagram_publisher.ig_habilitado() and photo_id_fb:
-                        legenda_ig = f"{texto_limpo}\n\n🔗 Links e ofertas no Link na Bio (@gamestore.afiliado)\n📢 Telegram: @promosgeektech"
-                        instagram_publisher.espelhar_foto_fb_no_ig(photo_id_fb, page_token, legenda_ig)
-                except Exception as ig_err:
-                    logging.warning(f"⚠️ [IG Feed Editorial] Falha isolada: {ig_err}")
+                if espelhar_ig:
+                    try:
+                        import instagram_publisher
+                        if instagram_publisher.ig_habilitado() and photo_id_fb:
+                            legenda_ig = f"{texto_limpo}\n\n🔗 Links e ofertas no Link na Bio (@gamestore.afiliado)\n📢 Telegram: @promosgeektech"
+                            instagram_publisher.espelhar_foto_fb_no_ig(photo_id_fb, page_token, legenda_ig)
+                    except Exception as ig_err:
+                        logging.warning(f"⚠️ [IG Feed Editorial] Falha isolada: {ig_err}")
             else:
                 logging.warning(f"Facebook editorial /photos falhou ({resp_photo.status_code}), tentando /feed.")
         except Exception as exc:
@@ -1302,6 +1353,23 @@ def publicar_editorial_telegram(texto_telegram, card_path=None, url_oferta=None)
     return False
 
 
+def _chamar_publicador_fb(fn_fb, texto_facebook, card_path=None, url_oferta_comentario=None, espelhar_ig=True):
+    """Invoca fn_fb passando `espelhar_ig` quando suportado pela assinatura (retrocompatível com mocks)."""
+    kwargs = {
+        "card_path": card_path,
+        "url_oferta_comentario": url_oferta_comentario,
+    }
+    try:
+        sig = inspect.signature(fn_fb)
+        if "espelhar_ig" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            kwargs["espelhar_ig"] = espelhar_ig
+    except (TypeError, ValueError):
+        pass
+    return fn_fb(texto_facebook, **kwargs)
+
+
 def executar_bloco_editorial(
     conn,
     oportunidades_dict=None,
@@ -1311,12 +1379,15 @@ def executar_bloco_editorial(
     fetcher=None,
     gerador_ia=None,
     publicadores=None,
+    max_giros_fb=None,
+    intervalo_giros_segundos=6,
 ):
     """
-    Orquestra o motor editorial diário (15h BRT ou --run-editorial) em modo 100% isolado:
-      - Focado exclusivamente em Facebook (Gamestore) e Telegram (@promosgeektech).
+    Orquestra o motor editorial RSS em modo 100% isolado:
+      - Publica até `EDITORIAL_FB_POR_RODADA` (default 2) Giros inéditos no Feed do Facebook por rodada.
+      - Mantém o pacote multicanal (Telegram + Instagram Feed + Story 9:16 + Reel 9:16 Thalita)
+        restrito a 1x/dia no 1º Giro da janela das 15h BRT (ou --run-editorial).
       - X e Threads permanecem desligados por padrão (X_ENABLED=false, THREADS_ENABLED=false).
-      - Gera Card 4:5 (1080x1350) + Reel 9:16 (HyperFrames + Thalita, isolado).
     """
     try:
         executar, motivo = deve_executar_editorial(forcar_execucao=forcar_execucao, agora=agora)
@@ -1324,24 +1395,34 @@ def executar_bloco_editorial(
             logging.info(f"📰 Editorial RSS ignorado nesta rodada: {motivo}.")
             return {"executado": False, "motivo": motivo, "canais": []}
 
-        if not forcar_execucao and editorial_ja_publicado_hoje(conn, agora=agora):
-            logging.info("📰 Editorial RSS já publicado hoje no SQLite. Pulando duplicação.")
-            return {"executado": False, "motivo": "ja_publicado_hoje", "canais": []}
+        alvo_rodada = _obter_qtd_giros_fb_rodada() if max_giros_fb is None else max(1, int(max_giros_fb))
+        if alvo_rodada <= 0:
+            alvo_rodada = 1
+
+        if not forcar_execucao:
+            ja_na_rodada = contar_pautas_rss_janela_recente(conn, agora=agora, minutos=90)
+            faltam_na_rodada = max(0, alvo_rodada - ja_na_rodada)
+            if faltam_na_rodada <= 0:
+                logging.info(
+                    f"📰 Editorial RSS já atingiu a cota desta rodada ({ja_na_rodada}/{alvo_rodada} no SQLite). Pulando duplicação."
+                )
+                return {"executado": False, "motivo": "ja_publicado_rodada", "canais": []}
+        else:
+            faltam_na_rodada = alvo_rodada
+
+        multicanal_ja_hoje = False if forcar_execucao else editorial_multicanal_ja_publicado_hoje(conn, agora=agora)
+        janela_15h = eh_janela_multicanal_15h(agora) or forcar_execucao
+
+        try:
+            horas_rss = max(12, int(os.getenv("EDITORIAL_RSS_HORAS", "36")))
+        except ValueError:
+            horas_rss = 36
 
         agora_utc = agora.astimezone(timezone.utc) if isinstance(agora, datetime) and agora.tzinfo else None
-        noticias = coletar_noticias_rss(horas=24, agora_utc=agora_utc, fetcher=fetcher)
+        noticias = coletar_noticias_rss(horas=horas_rss, agora_utc=agora_utc, fetcher=fetcher)
         if not noticias:
             return {"executado": False, "motivo": "sem_noticias_24h", "canais": []}
 
-        ineditas = filtrar_pautas_ineditas(conn, noticias, dias=7, agora=agora_brt(agora).replace(tzinfo=None))
-        if not ineditas:
-            logging.info("📰 Nenhuma pauta RSS inédita nos últimos 7 dias.")
-            return {"executado": False, "motivo": "sem_pautas_ineditas_7d", "canais": []}
-
-        candidatos_ia = [
-            dict(c, id=idx)
-            for idx, c in enumerate(selecionar_candidatos_balanceados(ineditas, limite=30), start=1)
-        ]
         ofertas_lista = (
             list(ofertas_selecionadas)
             if ofertas_selecionadas is not None
@@ -1349,160 +1430,233 @@ def executar_bloco_editorial(
         )
         ofertas_resumo = _resumir_ofertas_para_editorial({"oportunidades": ofertas_lista}, limite=10)
 
-        pauta = None
-        for tentativa in range(1, 3):
-            finish_reason = None
-            if gerador_ia is not None:
-                res_ia = gerador_ia(candidatos_ia, ofertas_resumo)
-                if isinstance(res_ia, tuple) and len(res_ia) == 2:
-                    raw_ia, finish_reason = res_ia
-                else:
-                    raw_ia = res_ia
-            else:
-                raw_ia, finish_reason = gerar_pauta_editorial_gemini(
-                    candidatos_ia,
-                    ofertas_resumo=ofertas_resumo,
-                    reforco_json=(tentativa > 1),
-                    retornar_meta=True,
-                )
-
-            pauta = parsear_resposta_editorial(
-                raw_ia,
-                candidatos=candidatos_ia,
-                ofertas_rodada=ofertas_lista,
-                finish_reason=finish_reason,
-            )
-            if pauta:
-                break
-            if tentativa == 1:
-                logging.warning("⚠️ Editorial RSS: 1ª tentativa retornou pauta inválida. Executando retry automático (2/2)...")
-
-        if not pauta:
-            logging.warning("⚠️ Editorial RSS: Gemini não retornou pauta válida após 2 tentativas. Abortando sem erro.")
-            return {"executado": False, "motivo": "resposta_editorial_invalida", "canais": []}
-
-        # 1. Foto real da notícia (RSS -> fallback og:image) + bytes JPEG
-        img_url = pauta.get("imagem_url") or extrair_og_image_pagina(pauta["url_escolhida"])
-        img_bytes = baixar_imagem_editorial_bytes(img_url) if img_url else None
-
-        # 2. Card 4:5 (1080x1350) sempre gerado (usa background dark se sem foto)
-        card_path = None
-        try:
-            import media_generator
-            card_path = media_generator.gerar_card_editorial_rss(
-                headline_card=pauta["headline_card"],
-                destaque_card=pauta["destaque_card"],
-                tag_categoria=pauta["tag_categoria"],
-                fonte=pauta["fonte"],
-                img_bytes=img_bytes,
-            )
-        except Exception as card_err:
-            logging.warning(f"Falha ao gerar Card 4:5 editorial: {card_err}")
-
         pubs = publicadores or {}
         fn_fb = pubs.get("facebook", publicar_editorial_facebook)
         fn_tg = pubs.get("telegram", publicar_editorial_telegram)
         fn_fb_story = pubs.get("facebook_story", publicar_story_editorial_facebook)
         fn_fb_reel = pubs.get("facebook_reel", publicar_reel_editorial_facebook)
 
-        canais_ok = []
-        if fn_fb(
-            pauta["texto_facebook"],
-            card_path=card_path,
-            url_oferta_comentario=pauta.get("url_oferta_comentario"),
-        ):
-            canais_ok.append("facebook")
+        giros_resultados = []
+        urls_usadas_rodada = set()
+        temas_usados_rodada = []
 
-        if _env_bool("EDITORIAL_TELEGRAM_ENABLED", default=True):
-            if fn_tg(
-                pauta["texto_telegram"],
-                card_path=card_path,
-                url_oferta=pauta.get("url_oferta_comentario"),
-            ):
-                canais_ok.append("telegram")
-
-        # X e Threads ficam desligados por padrão (somente se flag explicitamente true)
-        if _env_bool("X_ENABLED", default=False):
-            fn_x = pubs.get("x", publicar_editorial_x)
-            if fn_x(pauta["texto_x"]):
-                canais_ok.append("x")
-        if _env_bool("THREADS_ENABLED", default=False):
-            fn_th = pubs.get("threads", publicar_editorial_threads)
-            if fn_th(pauta["texto_threads"]):
-                canais_ok.append("threads")
-
-        # 2.5 Story 9:16 sem narração (estático 1080x1920) isolado — nunca bloqueia Feed, Telegram ou Reel
-        story_path = None
-        if _env_bool("EDITORIAL_STORY_ENABLED", default=True):
-            try:
-                fn_gen_story = pubs.get("gerar_story")
-                if fn_gen_story is not None:
-                    story_path = fn_gen_story(pauta, img_bytes)
-                else:
-                    import media_generator
-                    story_path = media_generator.gerar_story_editorial_rss(
-                        headline_card=pauta["headline_card"],
-                        destaque_card=pauta["destaque_card"],
-                        tag_categoria=pauta["tag_categoria"],
-                        fonte=pauta["fonte"],
-                        img_bytes=img_bytes,
-                    )
-                if story_path and fn_fb_story(story_path):
-                    canais_ok.append("facebook_story")
-            except Exception as story_err:
-                logging.warning(f"Falha isolada no Story editorial RSS (Feed/Telegram/Reel preservados): {story_err}")
-
-        # 3. Reel 9:16 (HyperFrames + Thalita) completamente isolado — nunca bloqueia o Card 4:5
-        reel_path = None
-        if _env_bool("EDITORIAL_REEL_ENABLED", default=True):
-            if not str(pauta.get("roteiro_reel") or "").strip():
-                logging.info("🎬 Reel editorial pulado: roteiro_reel ausente (Card 4:5 preservado).")
-            else:
-                try:
-                    fn_gen_reel = pubs.get("gerar_reel")
-                    if fn_gen_reel is not None:
-                        reel_path = fn_gen_reel(pauta, img_bytes)
-                    else:
-                        import media_generator
-                        reel_path = media_generator.gerar_reel_editorial_rss(
-                            headline_card=pauta["headline_card"],
-                            destaque_card=pauta["destaque_card"],
-                            tag_categoria=pauta["tag_categoria"],
-                            fonte=pauta["fonte"],
-                            roteiro_reel=pauta["roteiro_reel"],
-                            img_bytes=img_bytes,
-                        )
-                    if reel_path and fn_fb_reel(
-                        reel_path,
-                        pauta["texto_facebook"],
-                        url_oferta_comentario=pauta.get("url_oferta_comentario"),
-                    ):
-                        canais_ok.append("facebook_reel")
-                except Exception as reel_err:
-                    logging.warning(f"Falha isolada no Reel editorial RSS (Card 4:5 preservado): {reel_err}")
-
-        if canais_ok:
-            storage_db.registrar_pauta_rss(
+        for idx_giro in range(1, faltam_na_rodada + 1):
+            ineditas_db = filtrar_pautas_ineditas(
                 conn,
-                url=pauta["url_escolhida"],
-                fonte=pauta["fonte"],
-                titulo=pauta["titulo_original"],
-                tema_normalizado=pauta["tema_normalizado"],
-                canais_postados=",".join(canais_ok),
-                publicado_em=agora_brt(agora).replace(tzinfo=None).isoformat(),
+                noticias,
+                dias=7,
+                agora=agora_brt(agora).replace(tzinfo=None),
             )
+            ineditas = [
+                n for n in ineditas_db
+                if str(n.get("url") or "").strip() not in urls_usadas_rodada
+                and not any(temas_similares(n.get("tema_normalizado") or n.get("titulo", ""), t) for t in temas_usados_rodada)
+            ]
+            if not ineditas:
+                if idx_giro == 1:
+                    logging.info("📰 Nenhuma pauta RSS inédita nos últimos 7 dias.")
+                    return {"executado": False, "motivo": "sem_pautas_ineditas_7d", "canais": []}
+                logging.info(f"📰 Sem 2ª pauta RSS inédita distinta para o Giro #{idx_giro}; encerrando com {len(giros_resultados)} Giro(s).")
+                break
+
+            candidatos_ia = [
+                dict(c, id=idx)
+                for idx, c in enumerate(selecionar_candidatos_balanceados(ineditas, limite=30), start=1)
+            ]
+
+            pauta = None
+            for tentativa in range(1, 3):
+                finish_reason = None
+                if gerador_ia is not None:
+                    res_ia = gerador_ia(candidatos_ia, ofertas_resumo)
+                    if isinstance(res_ia, tuple) and len(res_ia) == 2:
+                        raw_ia, finish_reason = res_ia
+                    else:
+                        raw_ia = res_ia
+                else:
+                    raw_ia, finish_reason = gerar_pauta_editorial_gemini(
+                        candidatos_ia,
+                        ofertas_resumo=ofertas_resumo,
+                        reforco_json=(tentativa > 1),
+                        retornar_meta=True,
+                    )
+
+                pauta = parsear_resposta_editorial(
+                    raw_ia,
+                    candidatos=candidatos_ia,
+                    ofertas_rodada=ofertas_lista,
+                    finish_reason=finish_reason,
+                )
+                if pauta:
+                    break
+                if tentativa == 1:
+                    logging.warning(f"⚠️ Editorial RSS (Giro #{idx_giro}): 1ª tentativa retornou pauta inválida. Executando retry automático (2/2)...")
+
+            if not pauta:
+                logging.warning(f"⚠️ Editorial RSS (Giro #{idx_giro}): Gemini não retornou pauta válida após 2 tentativas.")
+                if idx_giro == 1:
+                    return {"executado": False, "motivo": "resposta_editorial_invalida", "canais": []}
+                break
+
+            urls_usadas_rodada.add(str(pauta["url_escolhida"]).strip())
+            temas_usados_rodada.append(pauta["tema_normalizado"])
+
+            modo_multicanal = (idx_giro == 1) and janela_15h and (not multicanal_ja_hoje)
+
+            # 1. Foto real da notícia (RSS -> fallback og:image) + bytes JPEG
+            img_url = pauta.get("imagem_url") or extrair_og_image_pagina(pauta["url_escolhida"])
+            img_bytes = baixar_imagem_editorial_bytes(img_url) if img_url else None
+
+            # 2. Card 4:5 (1080x1350) sempre gerado (usa background dark se sem foto)
+            card_path = None
+            try:
+                import media_generator
+                card_filename = "card_editorial_rss.jpg" if idx_giro == 1 else f"card_editorial_rss_{idx_giro}.jpg"
+                card_alvo = os.path.join(media_generator.OUTPUT_DIR, card_filename)
+                card_path = media_generator.gerar_card_editorial_rss(
+                    headline_card=pauta["headline_card"],
+                    destaque_card=pauta["destaque_card"],
+                    tag_categoria=pauta["tag_categoria"],
+                    fonte=pauta["fonte"],
+                    img_bytes=img_bytes,
+                    arquivo_saida=card_alvo,
+                )
+            except Exception as card_err:
+                logging.warning(f"Falha ao gerar Card 4:5 editorial (Giro #{idx_giro}): {card_err}")
+
+            canais_ok = []
+            if _chamar_publicador_fb(
+                fn_fb,
+                pauta["texto_facebook"],
+                card_path=card_path,
+                url_oferta_comentario=pauta.get("url_oferta_comentario"),
+                espelhar_ig=modo_multicanal,
+            ):
+                canais_ok.append("facebook")
+
+            story_path = None
+            reel_path = None
+
+            # Telegram, Instagram Story, FB Story e Reel narrado saem SOMENTE no 1º Giro multicanal das 15h
+            if modo_multicanal:
+                if _env_bool("EDITORIAL_TELEGRAM_ENABLED", default=True):
+                    if fn_tg(
+                        pauta["texto_telegram"],
+                        card_path=card_path,
+                        url_oferta=pauta.get("url_oferta_comentario"),
+                    ):
+                        canais_ok.append("telegram")
+
+                # X e Threads ficam desligados por padrão (somente se flag explicitamente true)
+                if _env_bool("X_ENABLED", default=False):
+                    fn_x = pubs.get("x", publicar_editorial_x)
+                    if fn_x(pauta["texto_x"]):
+                        canais_ok.append("x")
+                if _env_bool("THREADS_ENABLED", default=False):
+                    fn_th = pubs.get("threads", publicar_editorial_threads)
+                    if fn_th(pauta["texto_threads"]):
+                        canais_ok.append("threads")
+
+                # 2.5 Story 9:16 sem narração (estático 1080x1920) isolado — nunca bloqueia Feed, Telegram ou Reel
+                if _env_bool("EDITORIAL_STORY_ENABLED", default=True):
+                    try:
+                        fn_gen_story = pubs.get("gerar_story")
+                        if fn_gen_story is not None:
+                            story_path = fn_gen_story(pauta, img_bytes)
+                        else:
+                            import media_generator
+                            story_path = media_generator.gerar_story_editorial_rss(
+                                headline_card=pauta["headline_card"],
+                                destaque_card=pauta["destaque_card"],
+                                tag_categoria=pauta["tag_categoria"],
+                                fonte=pauta["fonte"],
+                                img_bytes=img_bytes,
+                            )
+                        if story_path and fn_fb_story(story_path):
+                            canais_ok.append("facebook_story")
+                    except Exception as story_err:
+                        logging.warning(f"Falha isolada no Story editorial RSS (Feed/Telegram/Reel preservados): {story_err}")
+
+                # 3. Reel 9:16 (HyperFrames + Thalita) completamente isolado — nunca bloqueia o Card 4:5
+                if _env_bool("EDITORIAL_REEL_ENABLED", default=True):
+                    if not str(pauta.get("roteiro_reel") or "").strip():
+                        logging.info("🎬 Reel editorial pulado: roteiro_reel ausente (Card 4:5 preservado).")
+                    else:
+                        try:
+                            fn_gen_reel = pubs.get("gerar_reel")
+                            if fn_gen_reel is not None:
+                                reel_path = fn_gen_reel(pauta, img_bytes)
+                            else:
+                                import media_generator
+                                reel_path = media_generator.gerar_reel_editorial_rss(
+                                    headline_card=pauta["headline_card"],
+                                    destaque_card=pauta["destaque_card"],
+                                    tag_categoria=pauta["tag_categoria"],
+                                    fonte=pauta["fonte"],
+                                    roteiro_reel=pauta["roteiro_reel"],
+                                    img_bytes=img_bytes,
+                                )
+                            if reel_path and fn_fb_reel(
+                                reel_path,
+                                pauta["texto_facebook"],
+                                url_oferta_comentario=pauta.get("url_oferta_comentario"),
+                            ):
+                                canais_ok.append("facebook_reel")
+                        except Exception as reel_err:
+                            logging.warning(f"Falha isolada no Reel editorial RSS (Card 4:5 preservado): {reel_err}")
+
+            if canais_ok:
+                storage_db.registrar_pauta_rss(
+                    conn,
+                    url=pauta["url_escolhida"],
+                    fonte=pauta["fonte"],
+                    titulo=pauta["titulo_original"],
+                    tema_normalizado=pauta["tema_normalizado"],
+                    canais_postados=",".join(canais_ok),
+                    publicado_em=agora_brt(agora).replace(tzinfo=None).isoformat(),
+                )
+                if modo_multicanal and (set(canais_ok) & {"telegram", "facebook_story", "facebook_reel"}):
+                    multicanal_ja_hoje = True
+
+            giros_resultados.append({
+                "indice": idx_giro,
+                "modo_multicanal": modo_multicanal,
+                "fonte": pauta["fonte"],
+                "titulo": pauta["titulo_original"],
+                "headline_card": pauta["headline_card"],
+                "tem_match_oferta": pauta["tem_match_oferta"],
+                "card_path": card_path,
+                "story_path": story_path,
+                "reel_path": reel_path,
+                "canais": canais_ok,
+            })
+
+            if idx_giro < faltam_na_rodada and intervalo_giros_segundos > 0:
+                time.sleep(intervalo_giros_segundos)
+
+        if not giros_resultados:
+            return {"executado": False, "motivo": "nenhum_giro_publicado", "canais": []}
+
+        primeiro = giros_resultados[0]
+        canais_agregados = []
+        for g in giros_resultados:
+            for c in g["canais"]:
+                if c not in canais_agregados:
+                    canais_agregados.append(c)
 
         return {
             "executado": True,
             "motivo": motivo,
-            "fonte": pauta["fonte"],
-            "titulo": pauta["titulo_original"],
-            "headline_card": pauta["headline_card"],
-            "tem_match_oferta": pauta["tem_match_oferta"],
-            "card_path": card_path,
-            "story_path": story_path,
-            "reel_path": reel_path,
-            "canais": canais_ok,
+            "fonte": primeiro["fonte"],
+            "titulo": primeiro["titulo"],
+            "headline_card": primeiro["headline_card"],
+            "tem_match_oferta": primeiro["tem_match_oferta"],
+            "card_path": primeiro["card_path"],
+            "story_path": primeiro["story_path"],
+            "reel_path": primeiro["reel_path"],
+            "canais": canais_agregados if len(giros_resultados) == 1 else primeiro["canais"],
+            "total_giros": len(giros_resultados),
+            "giros": giros_resultados,
         }
     except Exception as exc:
         logging.warning(f"⚠️ Erro isolado no motor editorial RSS: {exc}")

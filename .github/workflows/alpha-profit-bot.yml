@@ -127,9 +127,13 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           AMAZON_ENABLED: 'true'
           AMAZON_ASSOCIATE_TAG: ${{ secrets.AMAZON_ASSOCIATE_TAG }}
-          FACEBOOK_MAX_POSTS: '3'
+          FACEBOOK_MAX_POSTS: '1'
+          FB_TOP3_NOITE_ENABLED: 'true'
           TELEGRAM_MAX_POSTS: '10'
           EDITORIAL_ENABLED: 'true'
+          EDITORIAL_FB_POR_RODADA: '2'
+          EDITORIAL_FB_TODAS_RODADAS: 'true'
+          EDITORIAL_RSS_HORAS: '36'
           EDITORIAL_TELEGRAM_ENABLED: 'true'
           EDITORIAL_STORY_ENABLED: 'true'
           EDITORIAL_REEL_ENABLED: 'true'

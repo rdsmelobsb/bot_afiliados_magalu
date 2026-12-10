@@ -12,7 +12,7 @@ Modelo de acesso: 100% gratuito para o público final. Monetizado via links ofic
 - Critério de mínima histórica: o selo "Menor Preço Registrado" só é exibido quando o item possui pelo menos 5 dias observados de histórico e preço atual abaixo da mínima de 180 dias.
 - Foco editorial gamer e tech: prioridade para games, consoles (PS5, Xbox, Nintendo Switch), PC gamer, SSD NVMe, periféricos, monitores, áudio e eletrônicos, filtrando itens domésticos fora de nicho.
 - Cadência anti-fadiga: 3 rodadas fixas por dia às 10h, 15h e 20h (horário de Brasília, BRT), com trava anti-repetição de 72 horas.
-- Giro Gamestore (editorial): 1 resumo diário às 15h BRT com notícia relevante de hardware, games ou tecnologia focada em impacto prático no setup e no bolso, sempre com crédito à fonte original.
+- Giro Gamestore (editorial): resumo diário às 15h BRT no Telegram e Instagram (e 2 Giros por rodada às 10h, 15h e 20h no Feed do Facebook) com notícias relevantes de hardware, games ou tecnologia focadas em impacto prático no setup e no bolso, sempre com crédito à fonte original.
 - Transparência de afiliado: a compra acontece diretamente no site ou aplicativo oficial do Mercado Livre, Amazon Brasil ou Magazine Luiza pelo mesmo preço normal da loja.
 - Canais oficiais exclusivos: a Gamestore opera oficialmente apenas nos canais listados abaixo (Telegram, Instagram, Facebook e vitrines oficiais). Não possui canal oficial ativo no WhatsApp, X (Twitter) ou Threads.
 
@@ -24,7 +24,7 @@ Modelo de acesso: 100% gratuito para o público final. Monetizado via links ofic
 
 - [Telegram @promosgeektech](https://t.me/promosgeektech): Canal principal e mais rápido, com Top 10 ofertas filtradas por rodada (10h, 15h e 20h BRT), alertas de menor preço registrado e Giro Gamestore diário.
 - [Instagram @gamestore.afiliado](https://www.instagram.com/gamestore.afiliado/): Reels e Stories diários com achados de games, hardware e resumo editorial do Giro Gamestore.
-- [Página Gamestore no Facebook](https://www.facebook.com/people/Gamestore/100094708423836/): Feed com seleção diária de ofertas (link oficial no primeiro comentário), Reels, Stories e Giro Gamestore às 15h BRT.
+- [Página Gamestore no Facebook](https://www.facebook.com/people/Gamestore/100094708423836/): Feed com 2 Giros Gamestore + 1 oferta selecionada por rodada (link oficial no primeiro comentário), álbum Top 3 Achados da Noite às 20h BRT, Reels e Stories.
 
 ## Vitrines e Lojas Parceiras
 
