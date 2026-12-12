@@ -13,3 +13,10 @@ media_output/
 *.db.gz
 *.db-wal
 *.db-shm
+
+# AI Agents & internal plans
+.agent/
+.agents/
+AGENTS.md
+GEMINI.md
+docs/superpowers/
