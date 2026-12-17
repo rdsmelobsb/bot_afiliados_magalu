@@ -143,3 +143,20 @@ def test_sku_do_catalogo_preserva_escolha_e_modelo_numerico_separado():
     )
     assert resposta["oportunidades"][0]["sku_selecionado"] == "B"
     assert resposta["oportunidades"][0]["copy_venda"]["titulo"] == texto
+
+
+@pytest.mark.parametrize("titulo", [
+    "De duzentos por noventa e nove!", "Entrega amanhã, última unidade!",
+    "Por apenas cinquenta!", "Última unidade disponível",
+])
+def test_copy_nao_inventa_preco_por_extenso_ou_disponibilidade(titulo):
+    sugestao = {"sku": PRODUTO["sku"], "copy_venda": {"titulo": titulo}}
+    op, = bot.parsear_resposta_gemini(json.dumps([sugestao]), [PRODUTO])["oportunidades"]
+    assert op["copy_venda"]["titulo"] == PRODUTO["nome_produto"]
+
+
+def test_copy_preserva_uso_nao_monetario_de_real():
+    titulo = "Jogue em tempo real no PS5"
+    sugestao = {"sku": PRODUTO["sku"], "copy_venda": {"titulo": titulo}}
+    op, = bot.parsear_resposta_gemini(json.dumps([sugestao]), [PRODUTO])["oportunidades"]
+    assert op["copy_venda"]["titulo"] == titulo

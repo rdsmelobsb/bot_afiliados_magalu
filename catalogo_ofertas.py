@@ -65,10 +65,13 @@ def indexar_candidatas(candidatas):
 
 # Rejeita o campo de texto inteiro para não deixar frases truncadas ou ambíguas.
 _ALEGACAO_OU_LINK = re.compile(
-    r"[$€£%@<>/\\]|\w\.\w|\b(?:https?|www|off|pix|reais|real|por cento|juros|cashback|"
+    r"[$€£%@<>/\\]|\w\.\w|\b(?:https?|www|off|pix|reais|(?<!tempo )real|por cento|juros|cashback|"
     r"precos?|valor|metade|custa|custo|pague|pagando|menor|descont\w*|economi\w*|minim[ao]s?|recorde|historico|mediana|"
     r"barat\w*|abaixo|queda|caiu|frete|gratis|gratuit\w*|cupom|parcel\w*|estoque|"
-    r"promocao|liquidacao|ultimas unidades|so hoje)\b"
+    r"promocao|liquidacao|ultimas? unidades?|entrega|so hoje|"
+    r"(?:por |apenas |so |de )(?:apenas |so )?(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|"
+    r"dez|onze|doze|treze|catorze|quatorze|quinze|dez[ae]s?\w+|vinte|trinta|quarenta|cinquenta|"
+    r"sessenta|setenta|oitenta|noventa|cem|cento|\w+centos|quinhentos|mil))\b"
 )
 
 
