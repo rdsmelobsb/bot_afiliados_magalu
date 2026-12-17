@@ -97,7 +97,7 @@ def _texto_seguro(valor, nome, padrao):
 
 
 def montar_oportunidades(sugestoes, indice):
-    """Aceita apenas o identificador e os três campos de copy da sugestão."""
+    """Usa o título do catálogo e aceita somente corpo e CTA da sugestão."""
     vistas = set()
     ofertas = []
     for sugestao in sugestoes:
@@ -116,7 +116,7 @@ def montar_oportunidades(sugestoes, indice):
             **produto,
             "sku_selecionado": sku,
             "copy_venda": {
-                "titulo": _texto_seguro(copy.get("titulo"), nome, nome),
+                "titulo": nome,
                 "corpo": _texto_seguro(copy.get("corpo"), nome, ""),
                 "cta": _texto_seguro(copy.get("cta"), nome, "Confira na loja!"),
             },

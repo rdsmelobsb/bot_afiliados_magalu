@@ -317,8 +317,8 @@ class TestRSSEditorial(unittest.TestCase):
                 "headline_card": "Update do DualSense melhora bateria no PS5",
                 "destaque_card": "DualSense",
                 "roteiro_reel": "A Sony soltou atualização nova pro DualSense focada em segurar mais horas fora do cabo.",
-                "tem_match_oferta": False,
-                "sku_oferta_relacionada": "",
+                "tem_match_oferta": True,
+                "sku_oferta_relacionada": "ML_EDITORIAL",
                 "texto_facebook": "A Sony liberou update para melhorar o gasto de bateria do DualSense.\n\nQuem joga sessões longas sem fio costuma sofrer bastante com a carga.\n\nVocê joga no cabo ou prefere manter dois controles carregados?",
                 "texto_telegram": "Sony soltou atualização focada em autonomia para o DualSense.\n\nQuantas horas o seu controle aguenta antes de pedir cabo?",
             })
@@ -349,7 +349,11 @@ class TestRSSEditorial(unittest.TestCase):
             with patch.object(media_generator, "OUTPUT_DIR", self.tmp_dir.name):
                 res_ok = rss_editorial.executar_bloco_editorial(
                     conn=self.conn,
-                    ofertas_selecionadas=[],
+                    ofertas_selecionadas=[{
+                        "sku_selecionado": "ML_EDITORIAL", "loja": "Mercado Livre",
+                        "nome_produto": "Controle DualSense", "preco_atual": 199,
+                        "url_afiliado": "https://mercadolivre.com.br/p/MLB123",
+                    }],
                     forcar_execucao=False,
                     agora=agora_utc,
                     fetcher=lambda u, timeout=10: xml_ok.encode("utf-8"),
@@ -362,6 +366,13 @@ class TestRSSEditorial(unittest.TestCase):
         self.assertTrue(os.path.exists(res_ok["card_path"]))
         self.assertEqual(chamadas, {"facebook": 1, "telegram": 1, "x": 0, "threads": 0})
         self.assertEqual(res_ok["canais"], ["facebook", "telegram"])
+        envios = self.conn.execute(
+            "SELECT sku, preco_postado, canal_resumo FROM historico_postados ORDER BY canal_resumo"
+        ).fetchall()
+        self.assertEqual([tuple(row) for row in envios], [
+            ("ML_EDITORIAL", 199, "facebook.editorial"),
+            ("ML_EDITORIAL", 199, "telegram.editorial"),
+        ])
         ref_brt = rss_editorial.agora_brt(agora_utc).replace(tzinfo=None)
         self.assertTrue(
             storage_db.pauta_ja_publicada(

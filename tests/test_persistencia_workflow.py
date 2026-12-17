@@ -213,3 +213,21 @@ def test_primeira_migracao_interrompe_em_historico_ilegivel(ambiente, arquivo, c
     assert executar("banco", ambiente, INITIALIZE_DATABASE="true").returncode != 0
     assert "DB_ORIGIN" not in ambiente
     assert not Path("alpha_profit.db").exists()
+
+
+@pytest.mark.parametrize("momento", ["restaurar", "publicar"])
+def test_esquema_sem_coluna_de_postagem_bloqueia_rodada(ambiente, momento):
+    remoto = Path("remoto/db-latest")
+    remoto.mkdir()
+    (remoto / ASSET).write_bytes(criar_banco())
+    if momento == "publicar":
+        assert executar("banco", ambiente).returncode == 0
+    banco = "origem.db" if momento == "restaurar" else "alpha_profit.db"
+    with sqlite3.connect(banco) as conn:
+        conn.execute("ALTER TABLE historico_postados DROP COLUMN canal_resumo")
+    if momento == "restaurar":
+        (remoto / ASSET).write_bytes(gzip.compress(Path(banco).read_bytes()))
+    original = (remoto / ASSET).read_bytes()
+    resultado = executar("banco" if momento == "restaurar" else "salvar_banco", ambiente)
+    assert resultado.returncode != 0
+    assert (remoto / ASSET).read_bytes() == original

@@ -126,23 +126,23 @@ def test_dado_invalido_nao_pode_ser_suprido_pela_ia_nem_pelo_fallback(invalido):
 def test_copy_preserva_modelos_e_descarta_alegacoes_campo_a_campo(alegacao):
     produto = dict(PRODUTO, nome_produto="Headset 3D para PS5")
     titulo = "Som 3D para seu PS5"
-    copy = {"titulo": titulo, "corpo": alegacao, "cta": "Confira!"}
+    copy = {"corpo": titulo, "cta": alegacao}
     bruto = json.dumps([{"sku_selecionado": "MAG_1", "copy_venda": copy}])
     op = bot.parsear_resposta_gemini(bruto, [produto])["oportunidades"][0]
-    assert op["copy_venda"]["titulo"] == titulo
-    assert op["copy_venda"]["cta"] == "Confira!"
+    assert op["copy_venda"]["corpo"] == titulo
+    assert op["copy_venda"]["cta"] == "Confira na loja!"
     assert alegacao not in str(op)
 
 
 def test_sku_do_catalogo_preserva_escolha_e_modelo_numerico_separado():
     celular = dict(PRODUTO, sku="B", nome_produto="iPhone 17", score_qualidade=1)
     texto = "Explore o iPhone 17"
-    bruto = json.dumps([{"sku": "B", "copy_venda": {"titulo": texto}}])
+    bruto = json.dumps([{"sku": "B", "copy_venda": {"corpo": texto}}])
     resposta = bot.parsear_resposta_gemini(
         bruto, [dict(PRODUTO, score_qualidade=90), celular], qtd_ml=0, qtd_magalu=1,
     )
     assert resposta["oportunidades"][0]["sku_selecionado"] == "B"
-    assert resposta["oportunidades"][0]["copy_venda"]["titulo"] == texto
+    assert resposta["oportunidades"][0]["copy_venda"]["corpo"] == texto
 
 
 @pytest.mark.parametrize("titulo", [
@@ -150,13 +150,33 @@ def test_sku_do_catalogo_preserva_escolha_e_modelo_numerico_separado():
     "Por apenas cinquenta!", "Última unidade disponível",
 ])
 def test_copy_nao_inventa_preco_por_extenso_ou_disponibilidade(titulo):
-    sugestao = {"sku": PRODUTO["sku"], "copy_venda": {"titulo": titulo}}
+    sugestao = {"sku": PRODUTO["sku"], "copy_venda": {"corpo": titulo}}
     op, = bot.parsear_resposta_gemini(json.dumps([sugestao]), [PRODUTO])["oportunidades"]
-    assert op["copy_venda"]["titulo"] == PRODUTO["nome_produto"]
+    assert op["copy_venda"]["corpo"] == ""
 
 
 def test_copy_preserva_uso_nao_monetario_de_real():
     titulo = "Jogue em tempo real no PS5"
-    sugestao = {"sku": PRODUTO["sku"], "copy_venda": {"titulo": titulo}}
+    sugestao = {"sku": PRODUTO["sku"], "copy_venda": {"corpo": titulo}}
     op, = bot.parsear_resposta_gemini(json.dumps([sugestao]), [PRODUTO])["oportunidades"]
-    assert op["copy_venda"]["titulo"] == titulo
+    assert op["copy_venda"]["corpo"] == titulo
+
+
+def test_titulo_de_outro_produto_nao_substitui_o_nome_do_catalogo(tmp_path):
+    sugestao = {"sku": "MAG_1", "copy_venda": {"titulo": "Notebook Dell Inspiron"}}
+    saida = bot.parsear_resposta_gemini(json.dumps([sugestao]), [PRODUTO])
+    saida = bot.enriquecer_oportunidades_com_radar(saida, [PRODUTO])
+    legenda = bot.formatar_texto_facebook(saida["oportunidades"][0])
+    assert "Controle PS5" in legenda and "Notebook" not in legenda
+    dados = gerar_vitrine_ofertas_json([sugestao], [PRODUTO], output_path=tmp_path / "ofertas.json")
+    assert dados["ofertas"][0]["titulo"] == PRODUTO["nome_produto"]
+
+
+def test_link_curto_do_mercado_livre_tem_sku_estavel_entre_vitrines():
+    def sku(url, posicao):
+        item = bot._montar_item_ml_normalizado("Controle PS5", url, 199, 250, 20, "", "Games", posicao, [])
+        return item["sku"]
+
+    inicial = sku("/sec/a1", 1)
+    assert inicial == sku("https://www.mercadolivre.com.br/sec/a1?matt_tool=1", 4)
+    assert inicial != sku("/sec/b2", 1)

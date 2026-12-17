@@ -136,14 +136,13 @@ Responda em JSON compacto. Intercale as lojas e envie apenas o SKU selecionado e
 Use o SKU exato da lista. Escreva em português brasileiro para quem joga ou monta o próprio setup.
 Descreva um uso prático apoiado no nome do produto. Evite especificações inventadas e frases prontas como "eleve seu nível" e "Não é apenas X, é Y".
 **REGRA DE VERACIDADE DO RADAR** O sistema acrescenta os dados comerciais e históricos.
-Omita preços, descontos, mínimas, condições comerciais, links e números que não façam parte do modelo.
+O título vem do catálogo. Envie apenas corpo e CTA em copy_venda. Omita preços, descontos, mínimas, condições comerciais, links e números que não façam parte do modelo.
 
 {
   "oportunidades": [
     {
       "sku_selecionado": "SKU_DO_PRODUTO_1",
       "copy_venda": {
-        "titulo": "Controle para PS5",
         "corpo": "Chame os amigos para jogar no sofá.",
         "cta": "Confira na loja!"
       }
@@ -768,7 +767,15 @@ def _montar_item_ml_normalizado(
     comissao = calcular_comissao_mercadolivre(categoria_padrao, nome_limpo)
     lucro = round(preco_atual * (comissao / 100), 2)
     sku_match = re.search(r"(MLB-?\d+)", str(raw_url or ""), re.I)
-    sku = f"ML_{sku_match.group(1).upper()}" if sku_match else f"ML_{idx}_{abs(hash(nome_limpo)) % 1000000}"
+    if sku_match:
+        sku = f"ML_{sku_match.group(1).upper()}"
+    else:
+        # Links curtos não têm MLB. Posição na vitrine e parâmetros de campanha variam.
+        destino = urlparse(url_afiliado)
+        if not destino.path.strip("/"):
+            return None
+        identidade = f"{destino.hostname}{destino.path}"
+        sku = "ML_URL_" + storage_db.gerar_url_hash(identidade)[:24]
 
     item = {
         "sku": sku,

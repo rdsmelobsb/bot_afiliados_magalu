@@ -1325,6 +1325,19 @@ def _chamar_publicador_fb(fn_fb, texto_facebook, card_path=None, url_oferta_come
     return fn_fb(texto_facebook, **kwargs)
 
 
+def _registrar_oferta_editorial(conn, pauta, ofertas, canal):
+    """Aplica a mesma trava dos anúncios quando a pauta oferece um link de compra."""
+    if not pauta.get("url_oferta_comentario"):
+        return
+    sku = pauta["sku_oferta_relacionada"]
+    oferta = next(op for op in ofertas if str(op.get("sku_selecionado", "")).strip() == sku)
+    with conn:
+        storage_db.registrar_postagem(
+            conn, sku, loja=oferta.get("loja"), preco_postado=oferta.get("preco_atual"),
+            canal_resumo=canal,
+        )
+
+
 def executar_bloco_editorial(
     conn,
     oportunidades_dict=None,
@@ -1488,6 +1501,7 @@ def executar_bloco_editorial(
                 espelhar_ig=modo_multicanal,
             ):
                 canais_ok.append("facebook")
+                _registrar_oferta_editorial(conn, pauta, ofertas_lista, "facebook.editorial")
 
             story_path = None
             reel_path = None
@@ -1501,6 +1515,7 @@ def executar_bloco_editorial(
                         url_oferta=pauta.get("url_oferta_comentario"),
                     ):
                         canais_ok.append("telegram")
+                        _registrar_oferta_editorial(conn, pauta, ofertas_lista, "telegram.editorial")
 
                 # X e Threads ficam desligados por padrão (somente se flag explicitamente true)
                 if _env_bool("X_ENABLED", default=False):
@@ -1557,6 +1572,7 @@ def executar_bloco_editorial(
                                 url_oferta_comentario=pauta.get("url_oferta_comentario"),
                             ):
                                 canais_ok.append("facebook_reel")
+                                _registrar_oferta_editorial(conn, pauta, ofertas_lista, "facebook.reel_editorial")
                         except Exception as reel_err:
                             logging.warning(f"Falha isolada no Reel editorial RSS (Card 4:5 preservado): {reel_err}")
 

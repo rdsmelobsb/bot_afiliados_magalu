@@ -11,12 +11,15 @@ import unicodedata
 from datetime import datetime, timedelta
 
 DEFAULT_DB_PATH = "alpha_profit.db"
-TABELAS_OBRIGATORIAS = (
-    "historico_precos",
-    "historico_postados",
-    "pautas_rss",
-    "metadados_sync",
-)
+COLUNAS_OBRIGATORIAS = {
+    "historico_precos": {"sku", "loja", "data_coleta", "preco_min_dia", "preco_ultimo",
+                         "titulo", "categoria", "atualizado_em"},
+    "historico_postados": {"sku", "loja", "postado_em", "preco_postado", "canal_resumo"},
+    "pautas_rss": {"id", "url_hash", "url", "fonte", "titulo", "tema_normalizado",
+                   "publicado_em", "canais_postados"},
+    "metadados_sync": {"chave", "valor", "atualizado_em"},
+}
+TABELAS_OBRIGATORIAS = tuple(COLUNAS_OBRIGATORIAS)
 
 
 def conectar_db(db_path=DEFAULT_DB_PATH):
@@ -585,6 +588,13 @@ def validar_integridade_db(
         if faltando:
             detalhes["motivo"] = f"tabelas_ausentes: {faltando}"
             return False, detalhes
+
+        for tabela, obrigatorias in COLUNAS_OBRIGATORIAS.items():
+            presentes = {r["name"] for r in conn.execute(f"PRAGMA table_info({tabela})")}
+            ausentes = obrigatorias - presentes
+            if ausentes:
+                detalhes["motivo"] = f"colunas_ausentes: {tabela} {sorted(ausentes)}"
+                return False, detalhes
 
         linhas_atuais = int(
             conn.execute("SELECT COUNT(*) FROM historico_precos").fetchone()[0] or 0
