@@ -1,13 +1,13 @@
 # 🚀 Alpha-Profit: Bot Multi-Canal de Afiliados & Conteúdo Tech/Gamer com IA
 
 > **Sistema autônomo de inteligência de e-commerce, radar histórico de preços (180 dias) e motor editorial RSS.**  
-> Minera ofertas no **Mercado Livre** e no **Magazine Luiza**, monitora mínimas históricas reais em SQLite (com proteção contra picos artificiais pela mediana de 180d), calcula comissões líquidas em R$, filtra repetições (72h), gera copy via **Google Gemini** e publica **3x ao dia** exclusivamente na **Página do Facebook (`Gamestore` — Feed + Stories + Reels)**, **Telegram (`@promosgeektech`)** e **E-mail**, além de gerar um **Dashboard HTML offline** e rodar **1x ao dia** (15h BRT) um **Motor Editorial RSS** com copy humanizada, **Card 4:5 (Feed + Telegram)**, **Story 9:16 sem narração** e **Reel 9:16 animado (`HyperFrames` + Thalita)**.
+> Coleta ofertas do Mercado Livre, da Magalu e da Amazon Brasil. Compara os preços com até 180 dias de observações em SQLite, estima comissões e usa o Gemini para selecionar produtos e sugerir textos. Distribui as ofertas no Facebook, Instagram e Telegram, com resumo por e-mail, vitrine e painel de acompanhamento.
 
 ---
 
 ## 📌 Visão Geral e Arquitetura
 
-O **Alpha-Profit** roda 100% serverless no **GitHub Actions** às **10h, 15h e 20h BRT** (`13:00`, `18:00` e `23:00` UTC), acionado externamente via **`cron-job.org` → GitHub API (`workflow_dispatch`)** para garantir pontualidade sem atrasos de fila do `schedule:` nativo (que permanece comentado para evitar execuções duplicadas). Por rodada, minera **20 ofertas** (**15 Mercado Livre + 5 Magalu** no Mês 1), aplica cadência anti-fadiga nos canais (**Top 3 no Feed `Gamestore` + Top 10 no Telegram**) e publica o **Motor Editorial RSS** 1x ao dia na janela das **15h BRT**.
+O **Alpha-Profit** roda no GitHub Actions por meio do `workflow_dispatch` acionado pelo cron-job.org às **10h, 15h e 20h BRT**. Cada rodada seleciona até 20 ofertas elegíveis. A configuração atual limita o feed do Facebook a uma oferta e o Telegram a dez. O Top 3 noturno e o editorial têm controles próprios.
 
 > **Plano 90 Dias & Escopo:** Veja o roadmap completo em [ESTRATEGIA_90_DIAS.md](ESTRATEGIA_90_DIAS.md) — foco exclusivo em **Facebook (`Gamestore`) + Instagram (`Gamestore`) + Telegram (`@promosgeektech`)**, com expansão para **Amazon Brasil** no Mês 2. **WhatsApp** está fora de escopo nos Meses 1–6 (Mês 7+), e **X / Threads** permanecem desligados (`X_ENABLED=false`, `THREADS_ENABLED=false`).
 
@@ -22,11 +22,11 @@ flowchart TD
     subgraph Persistencia ["2. SQLite 180d + GitHub Releases (storage_db.py)"]
         DB1["alpha_profit.db (journal_mode=DELETE)<br/>historico_precos • historico_postados • pautas_rss"]
         REL["Repo Privado Releases (db-latest)<br/>+ Snapshot Semanal Domingo + Artifact 30d"]
-        RADAR["Mediana 180d + Warm-up >= 5 dias<br/>Anti-Repetição 72h (fallback < 25)"]
+        RADAR["Mediana 180d + Warm-up >= 5 dias<br/>Trava de 72h salvo queda de pelo menos 5%"]
     end
 
     subgraph IA ["3. Curadoria & Copy Humanizada (Google Gemini)"]
-        IA_OF["Top 20 Ofertas (15 ML + 5 Magalu)<br/>Re-hidratação por SKU + Fallback Determinístico"]
+        IA_OF["Até 20 ofertas multiloja<br/>Re-hidratação por SKU + Fallback Determinístico"]
         IA_ED["Pauta Editorial por noticia_id + Retry<br/>Copy anti-IA + Ponte condicional de oferta"]
     end
 
@@ -37,8 +37,8 @@ flowchart TD
     end
 
     subgraph Distribuicao ["5. Distribuição Exclusiva (Facebook Gamestore + Telegram)"]
-        FB["📘 Facebook Gamestore (Grátis)<br/>Ofertas: Top 5 Feed + 1 Reel + 2 Stories<br/>Editorial 15h: Card 4:5 + Story 9:16 + Reel 9:16<br/>(Link de afiliado apenas no 1º comentário)"]
-        TG["📢 Telegram (@promosgeektech) (Grátis)<br/>20 Ofertas + Giro Gamestore 4:5 (Botão Inline)"]
+        FB["📘 Facebook Gamestore (Grátis)<br/>Ofertas: 1 no Feed + 1 Reel + 2 Stories<br/>Editorial 15h: Card 4:5 + Story 9:16 + Reel 9:16<br/>(Link de afiliado apenas no 1º comentário)"]
+        TG["📢 Telegram (@promosgeektech) (Grátis)<br/>Até 10 ofertas + Giro Gamestore 4:5 (Botão Inline)"]
         EMAIL["📧 E-mail Diário<br/>Resumo HTML + Planilha CSV"]
     end
 
@@ -78,8 +78,10 @@ flowchart TD
 - **SQLite 180 dias (`alpha_profit.db`):**
   - Persiste `historico_precos`, `historico_postados`, `pautas_rss` e `metadados_sync` com `PRAGMA journal_mode=DELETE;` (zero arquivos `-wal`/`-shm`), restaurado e publicado via **GitHub Releases** em repositório privado (`db-latest`), com **snapshot semanal idempotente aos domingos** (`backup-YYYY-Www`) e **Artifact de 30 dias**.
   - Validação pré-upload (`PRAGMA integrity_check == 'ok'`) e guarda contra queda abrupta após expurgo de `> 180` dias.
-- **Radar Anti-"Metade do Dobro":** consulta a **`mediana_180d`** *antes* de gravar os preços do dia, exigindo **warm-up `>= 5` dias observados** e `preco_atual < min_180d` para ativar `📉 MENOR PREÇO REGISTRADO!`.
-- **Blindagem Gemini:** IDs curtos (`SKU`) sem exigir URLs no JSON da IA, re-hidratação determinística, recuperação parcial e top-up automático para **15 ML + 5 Magalu**.
+- **Mínima observada** exige cinco dias anteriores de coleta e preço estritamente inferior a todas as mínimas da janela, inclusive a de hoje. Se o preço cai de R$ 100 para R$ 80 e depois sobe para R$ 90, só R$ 80 recebe o selo.
+- **Desconto da loja** usa o preço anterior informado pela loja. A queda histórica usa a mediana das mínimas diárias dos dias anteriores. De R$ 382,67 para R$ 357,74, o desconto é de 6,51% e a economia é de R$ 24,93, independentemente da mediana.
+- **Repetição** fica bloqueada por 72 horas entre rodadas, inclusive em catálogos pequenos. Uma nova queda de pelo menos 5% sobre o último preço publicado libera o item. Na ausência do preço anterior, a trava continua. Cada postagem registra produto, horário, canal, formato e preço. O histórico inclui links associados a pautas editoriais.
+- **Seleção pelo Gemini** usa apenas SKUs elegíveis. Título, preço, desconto, link, imagem e comissão vêm do catálogo. O bot filtra o texto sugerido e completa vagas pelo ranking local. Sem produtos elegíveis, preserva a vitrine anterior.
 
 ### 2. Motor Editorial RSS Tech/Gamer (`rss_editorial.py`)
 - **Execução diária desacoplada:** roda **1x/dia na janela das 15h BRT** (`14:00–16:59` em `America/Sao_Paulo`), ou sob demanda via `--run-editorial` / `--editorial-only`, de forma independente mesmo se houver bloqueio nos scrapers de loja.
@@ -102,7 +104,7 @@ flowchart TD
 
 | Canal | Ofertas (3x/dia) | Editorial RSS (1x/dia — 15h BRT) | Estratégia & Custo |
 | :--- | :---: | :---: | :--- |
-| **Facebook `Gamestore` (Feed)** | **Top 3** (Mínima Histórica + Nicho Gamer) | **1 Card 4:5** (sem narração) | Foto limpa **sem URL** + link automático no **1º comentário** — **100% Grátis** |
+| **Facebook `Gamestore` (Feed)** | **1 oferta** + Top 3 noturno | **1 Card 4:5** (sem narração) | Foto limpa **sem URL** + link automático no **1º comentário** — **100% Grátis** |
 | **Facebook `Gamestore` (Stories)** | **2 Cards 9:16** (Nicho Gamer) | **1 Story 9:16** (sem narração) | Cards HD `1080×1920` via `photo_stories` — **100% Grátis** |
 | **Facebook `Gamestore` (Reels)** | **1 MP4 9:16** (Nicho Gamer) | **1 Reel MP4 9:16** (Safe Zone) | **HyperFrames + Thalita** + link no **1º comentário** — **100% Grátis** |
 | **Telegram** (`@promosgeektech`) | **Top 10** (Mínima Histórica + Queda Real) | **1 Card 4:5** (`GIRO GAMESTORE`) | Foto JPEG + Copy + Botão Inline — **100% Grátis** |
@@ -163,20 +165,30 @@ Configure em `Settings` → `Secrets and variables` → `Actions`:
 | `GEMINI_API_KEY` | Secret | Chave da API do Google AI Studio (Gemini) | Sim |
 | `TELEGRAM_BOT_TOKEN` | Secret | Token do bot gerado no `@BotFather` | Sim |
 | `TELEGRAM_CHAT_ID` | Secret | Identificador do canal (ex: `@promosgeektech`) | Sim |
-| `FACEBOOK_PAGE_TOKEN` | Secret | Token da Página `Gamestore` (`PAGE_ID` resolvido via `/me/accounts` ou `/me`) | Sim |
+| `FACEBOOK_PAGE_TOKEN` | Secret | Token da página ou do usuário que a administra | Sim |
+| `FACEBOOK_PAGE_ID` | Variable ou Secret | Página de destino. Se houver várias opções, indique o ID. Se o ID informado não for confirmado, o bot interrompe os envios para a página. | Recomendado |
 | `EMAIL_USER` | Secret | E-mail remetente (Gmail) | Sim |
 | `EMAIL_PASSWORD` | Secret | Senha de aplicativo do Gmail (16 dígitos) | Sim |
-| `DATA_REPO_TOKEN` | Secret | Token (PAT) com permissão `Contents: Read & Write` no repo privado de dados | Recomendado |
-| `DATA_REPO_OWNER_NAME` | Variable | Repo privado das Releases do SQLite (ex: `usuario/alpha-profit-data`) | Recomendado |
+| `DATA_REPO_TOKEN` | Secret | Token (PAT) com permissão `Contents: Read & Write` no repo privado de dados | Sim, no Actions |
+| `DATA_REPO_OWNER_NAME` | Variable | Repo privado das Releases do SQLite (ex: `usuario/alpha-profit-data`) | Sim, no Actions |
 | `IG_USER_ID` | Secret | ID da conta profissional `@gamestore.afiliado` na Meta Graph API | Recomendado |
 | `AMAZON_ASSOCIATE_TAG` | Secret | Tag de Associado Amazon Brasil (padrão `rdsmelobsb-20`) | Recomendado |
-| `FACEBOOK_MAX_POSTS` / `TELEGRAM_MAX_POSTS` | Env (Workflow) | Limites anti-fadiga por rodada (`3` no Feed FB, `10` no Telegram) | Configurado |
+| `FACEBOOK_MAX_POSTS` / `TELEGRAM_MAX_POSTS` | Env (Workflow) | Limites anti-fadiga por rodada (`1` no Feed FB, `10` no Telegram) | Configurado |
 | `IG_ENABLED` / `AMAZON_ENABLED` | Env (Workflow) | Flags de ativação do Instagram (`true`) e Amazon Brasil (`true`) | Configurado |
 | `IG_REELS_ENABLED` / `IG_STORIES_ENABLED` / `IG_FEED_OFERTAS_ENABLED` | Env (Workflow) | Controle granular de formatos no Instagram (`true` / `true` / `false`) | Configurado |
 | `REEL_BROLL_ENABLED` / `REEL_OUTRO_ENABLED` | Env (Workflow) | Ativa B-Rolls (`assets/backgrounds/`) e Outro 2s (`assets/outros/`) nos Reels (`true` por padrão) | Configurado |
 | `X_*` / `THREADS_ACCESS_TOKEN` | Secret | Mantidos opcionais/inativos (`X_ENABLED=false`, `THREADS_ENABLED=false`) | Não |
 
 ---
+
+## Operação e recuperação
+
+1. **Primeira execução** — Configure o repositório de dados e o token. Somente em uma instalação nova, sem a release `db-latest`, execute manualmente o workflow com `initialize_database=true` e `editorial_only=false`. Os arquivos JSON legados disponíveis são migrados nessa etapa. A primeira coleta precisa registrar preços antes da publicação.
+2. **Rotina** — Deixe `initialize_database` desmarcado. Uma execução por vez acessa o banco. Falta de acesso, erro de download, arquivo ausente ou banco inválido interrompem a rodada. Revise a causa antes de tentar novamente.
+3. **Falha na atualização da release** — O arquivo `alpha_profit.previous.db.gz` guarda a última cópia restaurada. O artefato `alpha-profit-db-backup` do Actions, quando disponível, contém o estado novo validado, incluindo envios da rodada. Antes de retomar os disparos, escolha a cópia íntegra mais recente, descompacte e execute `python storage_db.py --db alpha_profit.db --validate --baseline-count 1`. Confira os totais e os últimos envios. Restaure o arquivo compactado como `alpha_profit.db.gz` em `db-latest`. Uma cópia anterior à rodada pode causar repetição de envios.
+4. **Link pendente no Facebook** — O feed e os Reels de ofertas contam como entregues após confirmação do comentário. Em falhas transitórias explícitas há até três tentativas de comentar o mesmo post. Se aparecer `comentário com link pendente`, confira o ID no log e complete o comentário ausente diretamente na página. O SKU do post criado continua na trava de 72 horas.
+
+Consulte o [plano de implementação](planos/2026-12-17-integridade.md) para ver os critérios e testes.
 
 ## 🛠️ Instalação, Execução & Testes Locais
 
@@ -190,7 +202,7 @@ venv\Scripts\activate
 # Linux/Mac:
 source venv/bin/activate
 
-pip install pandas requests beautifulsoup4 google-generativeai pillow edge-tts feedparser
+python -m pip install -r requirements.txt
 npm install -g hyperframes   # Opcional (requer Node.js 22+ e FFmpeg; sem ele usa fallback Pillow+ffmpeg)
 
 # Execução completa (ofertas + editorial na janela das 15h BRT)
@@ -199,8 +211,8 @@ python magalu_scrapper.py
 # Forçar apenas o bloco editorial RSS (sem raspar lojas)
 python magalu_scrapper.py --editorial-only
 
-# Rodar toda a suíte de testes unitários (funciona no Windows sem dependências pesadas extras)
-python -m unittest discover -s tests -v
+# Testes em ambiente Linux com Bash, jq, gzip e sha256sum. As Releases usam um gh simulado.
+python -m pytest -q
 ```
 
 Para regenerar apenas o dashboard localmente:
@@ -218,7 +230,7 @@ python dashboard_generator.py
 - [x] Foco exclusivo em **Facebook `Gamestore` (Feed + Stories + Reels)**, **Telegram (`@promosgeektech`)** e **E-mail** (X e Threads desativados).
 - [x] Fábrica **HyperFrames + Thalita (`edge-tts`)** com Safe Zone de Reels + Cards 4:5 e Stories 9:16 sem narração.
 - [x] **Motor Editorial RSS** diário com copy humanizada anti-IA, `noticia_id`, retry automático e Card 4:5 + Story 9:16 + Reel 9:16.
-- [x] Suíte de testes automatizados (**63 testes** em `tests/`).
+- [x] Suíte de testes automatizados (em `tests/`).
 - [x] Calibração anti-fadiga Semana 1 (FB Top 3 + TG Top 10) e plano de 90 dias (`ESTRATEGIA_90_DIAS.md`) com agendamento via `cron-job.org`.
 - [x] Publicação automática no **Instagram Profissional (`@gamestore.afiliado`)** (`IG_ENABLED=true`) com Resumable Upload (Reels) + Reuso CDN Meta (Stories/Feed) e polling `FINISHED`.
 - [x] Base de integração **Amazon Brasil** (`amazon_scraper.py`, `AMZ_`, `rdsmelobsb-20`, cotas `10/5/5`, mídia `#FF9900`, Circuit Breaker anti-CAPTCHA) — *ajuste fino da variante HTML no runner em andamento*.
