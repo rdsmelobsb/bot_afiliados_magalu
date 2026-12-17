@@ -88,3 +88,13 @@ def test_sem_candidatos_validos_preserva_vitrine_e_evita_ia(rodada, campo, valor
     bot.requests.post.assert_not_called()
     assert Path("docs/ofertas.json").read_text() == "anterior"
     assert storage_db.contar_linhas_precos(storage_db.DEFAULT_DB_PATH) == 0
+
+
+@pytest.mark.parametrize("argumentos", [["--editorial-only"], ["--run-editorial"]])
+def test_sem_precos_na_inicializacao_do_actions_nao_publica_editorial(rodada, argumentos, monkeypatch):
+    monkeypatch.setenv("DB_ORIGIN", "initialized")
+    rodada["url_afiliado"] = ""
+    with pytest.raises(RuntimeError, match="primeira coleta"):
+        bot.main(argumentos)
+    bot._executar_editorial_isolado.assert_not_called()
+    bot.requests.post.assert_not_called()

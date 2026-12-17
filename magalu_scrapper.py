@@ -3704,6 +3704,12 @@ def main(argv=None):
         ):
             storage_db.migrar_jsons_legados(conn_db)
 
+        primeira_coleta = os.getenv("DB_ORIGIN") == "initialized" and not conn_db.execute(
+            "SELECT 1 FROM historico_precos LIMIT 1"
+        ).fetchone()
+        if args_cli.editorial_only and primeira_coleta:
+            raise RuntimeError("Conclua a primeira coleta de preços antes de executar apenas o editorial.")
+
         if args_cli.editorial_only:
             logging.info("📰 Modo --editorial-only ativo: pulando scrapers de loja.")
             _executar_editorial_isolado(
@@ -3810,6 +3816,8 @@ def main(argv=None):
         # Impede que preços inválidos cheguem ao SQLite ou consumam cotas do ranking.
         catalogo = indexar_candidatas(pd.concat(all_dfs, ignore_index=True)) if all_dfs else {}
         if not catalogo:
+            if primeira_coleta:
+                raise RuntimeError("A primeira coleta não retornou preços válidos. Nenhum envio realizado.")
             logging.warning("Nenhum produto válido extraído. Preservando a vitrine.")
             _executar_editorial_isolado(
                 conn_db,

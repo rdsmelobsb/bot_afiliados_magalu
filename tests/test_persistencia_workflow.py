@@ -201,3 +201,15 @@ esac
         storage_db.registrar_preco_dia(conn, "C", "loja", 50)
     assert executar("salvar_banco", ambiente).returncode == 0
     assert snapshot.read_bytes() == original
+
+
+@pytest.mark.parametrize("arquivo,conteudo", [
+    ("historico_precos.json", "{"),
+    ("historico_postados.json", "[]"),
+    ("historico_postados.json", '{"MAGALU_A":"invalido"}'),
+])
+def test_primeira_migracao_interrompe_em_historico_ilegivel(ambiente, arquivo, conteudo):
+    Path(arquivo).write_text(conteudo)
+    assert executar("banco", ambiente, INITIALIZE_DATABASE="true").returncode != 0
+    assert "DB_ORIGIN" not in ambiente
+    assert not Path("alpha_profit.db").exists()

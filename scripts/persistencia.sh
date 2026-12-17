@@ -29,13 +29,13 @@ restaurar() {
         origem=restored
     elif [[ "${INITIALIZE_DATABASE:-false}" == true ]]; then
         [[ ! -e "$temporario" && ! -e "$db" ]]
-        python storage_db.py --db "$temporario" --init
+        python storage_db.py --db "$temporario" --init --migrate
         origem=initialized
     else
         echo "db-latest ausente. Use initialize_database somente na primeira instalação." >&2
         exit 1
     fi
-    baseline=$(python storage_db.py --db "$temporario" --migrate --validate |
+    baseline=$(python storage_db.py --db "$temporario" --validate |
         jq -er '.linhas_atuais | numbers')
     mv "$temporario" "$db"
     printf 'DB_ORIGIN=%s\nDB_BASELINE=%s\n' "$origem" "$baseline" >> "$GITHUB_ENV"

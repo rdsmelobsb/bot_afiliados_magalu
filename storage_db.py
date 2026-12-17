@@ -406,62 +406,41 @@ def migrar_jsons_legados(
     postados_migrados = 0
     hoje = datetime.now().strftime("%Y-%m-%d")
 
-    if precos_path and os.path.exists(precos_path):
-        try:
-            with open(precos_path, "r", encoding="utf-8") as f:
-                dados_precos = json.load(f)
-            if isinstance(dados_precos, dict):
-                for sku, info in dados_precos.items():
-                    if not isinstance(info, dict):
-                        continue
-                    data_col = str(info.get("updated") or hoje)[:10]
-                    last_val = info.get("last") or info.get("min") or info.get("avg")
-                    min_val = info.get("min") or last_val
-                    if last_val is None:
-                        continue
-                    if registrar_preco_dia(
-                        conn,
-                        sku=sku,
-                        loja=inferir_loja_por_sku(sku),
-                        preco=last_val,
-                        data_coleta=data_col,
-                        atualizado_em=f"{data_col}T00:00:00",
-                        preco_min_inicial=min_val,
-                    ):
-                        precos_migrados += 1
-        except Exception as exc:
-            logging.warning(f"Aviso ao migrar {precos_path}: {exc}")
+    def ler_historico(path):
+        if not path or not os.path.exists(path):
+            return {}
+        with open(path, encoding="utf-8") as arquivo:
+            dados = json.load(arquivo)
+        if not isinstance(dados, dict):
+            raise ValueError(f"Histórico em formato inválido: {path}")
+        return dados
 
-    if postados_path and os.path.exists(postados_path):
-        try:
-            with open(postados_path, "r", encoding="utf-8") as f:
-                dados_postados = json.load(f)
-            if isinstance(dados_postados, dict):
-                for sku, ts_str in dados_postados.items():
-                    if not sku or not ts_str:
-                        continue
-                    try:
-                        datetime.fromisoformat(str(ts_str))
-                    except ValueError:
-                        continue
-                    if registrar_postagem(
-                        conn,
-                        sku=sku,
-                        loja=inferir_loja_por_sku(sku),
-                        preco_postado=None,
-                        canal_resumo="legado_json",
-                        postado_em=str(ts_str),
-                    ):
-                        postados_migrados += 1
-        except Exception as exc:
-            logging.warning(f"Aviso ao migrar {postados_path}: {exc}")
+    # A migração deve ser atômica. Não aceitar um histórico parcial como restaurado.
+    with conn:
+        for sku, info in ler_historico(precos_path).items():
+            if not isinstance(info, dict):
+                raise ValueError(f"Registro inválido em {precos_path}")
+            data_col = str(info.get("updated") or hoje)[:10]
+            datetime.strptime(data_col, "%Y-%m-%d")
+            last_val = info.get("last") or info.get("min") or info.get("avg")
+            if not registrar_preco_dia(
+                conn, sku=sku, loja=inferir_loja_por_sku(sku), preco=last_val,
+                data_coleta=data_col, atualizado_em=f"{data_col}T00:00:00",
+                preco_min_inicial=info.get("min") or last_val,
+            ):
+                raise ValueError(f"Preço inválido em {precos_path}")
+            precos_migrados += 1
 
-    definir_metadado(
-        conn,
-        "ultima_migracao_em",
-        datetime.now().isoformat(),
-    )
-    conn.commit()
+        for sku, ts_str in ler_historico(postados_path).items():
+            datetime.fromisoformat(str(ts_str))
+            if not registrar_postagem(
+                conn, sku=sku, loja=inferir_loja_por_sku(sku), preco_postado=None,
+                canal_resumo="legado_json", postado_em=str(ts_str),
+            ):
+                raise ValueError(f"Postagem inválida em {postados_path}")
+            postados_migrados += 1
+
+        definir_metadado(conn, "ultima_migracao_em", datetime.now().isoformat())
     logging.info(
         f"Migração SQLite concluída: {precos_migrados} preços e {postados_migrados} postagens processadas."
     )
