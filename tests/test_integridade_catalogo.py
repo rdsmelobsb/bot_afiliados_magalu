@@ -93,7 +93,7 @@ def test_vitrine_valida_antes_do_ranking_e_ignora_nome_e_url_com_sku_desconhecid
                   "imagem_url", "menor_preco_historico", "queda_real_percent"):
         assert ofertas[0][campo] == PRODUTO[campo]
     assert ofertas[0]["titulo"] == "Controle PS5"
-    assert ofertas[0]["desconto_percent"] == 20
+    assert ofertas[0]["desconto_percent"] == 20.4
 
 
 def test_parser_descarta_inventados_e_repetidos_antes_de_completar_por_score():

@@ -62,6 +62,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
                 "nome_produto": "Headset Pro",
                 "categoria": "Games",
                 "preco_atual": 240.00,  # estritamente menor que min_180d (300)
+                "preco_antigo": 300.00,
                 "percentual_desconto": 20.0,
                 "lucro_estimado_reais": 15.0,
             },
@@ -71,6 +72,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
                 "nome_produto": "Headset Igual",
                 "categoria": "Games",
                 "preco_atual": 300.00,  # igual ao min_180d -> nao dispara selo
+                "preco_antigo": 375.00,
                 "percentual_desconto": 20.0,
                 "lucro_estimado_reais": 15.0,
             },
@@ -148,7 +150,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row_hoje["preco_min_dia"], 250.0)
 
-        # 2ª rodada no mesmo dia (ex: 15h BRT) a R$ 240: ainda exclui '2026-11-25' da comparação
+        # 2ª rodada no mesmo dia (ex: 15h BRT) a R$ 240: abaixo também da mínima de hoje
         r2 = magalu_scrapper.enriquecer_e_atualizar_historico_precos(
             [{"sku": "ML_ORDEM", "loja": "Mercado Livre", "preco_atual": 240.0, "nome_produto": "SSD"}],
             conn=self.conn,

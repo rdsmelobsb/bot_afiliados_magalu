@@ -230,7 +230,8 @@ def obter_estatisticas_sku(
     excluir_data=None,
 ):
     """
-    Calcula min_180d, mediana_180d, media_180d e dias_observados para um (sku, loja).
+    Calcula estatísticas diárias e informa a mínima da data de referência
+    separadamente, mesmo quando essa data é excluída da amostra.
     """
     ref_dt = (
         datetime.strptime(str(data_referencia)[:10], "%Y-%m-%d")
@@ -240,31 +241,30 @@ def obter_estatisticas_sku(
     ref_str = ref_dt.strftime("%Y-%m-%d")
     limite_str = (ref_dt - timedelta(days=int(dias))).strftime("%Y-%m-%d")
 
-    params = [str(sku).strip(), str(loja).strip(), limite_str, ref_str]
-    sql = """
-        SELECT preco_min_dia
+    rows = conn.execute(
+        """
+        SELECT data_coleta, preco_min_dia
         FROM historico_precos
         WHERE sku = ? AND loja = ? AND data_coleta >= ? AND data_coleta <= ?
-    """
-    if excluir_data:
-        sql += " AND data_coleta != ?"
-        params.append(str(excluir_data)[:10])
-
-    rows = conn.execute(sql, params).fetchall()
-    valores = [float(r["preco_min_dia"]) for r in rows if r["preco_min_dia"] and float(r["preco_min_dia"]) > 0]
-
-    if not valores:
-        return {
-            "min_180d": None,
-            "mediana_180d": None,
-            "media_180d": None,
-            "dias_observados": 0,
-        }
+          AND preco_min_dia > 0
+        """,
+        (str(sku).strip(), str(loja).strip(), limite_str, ref_str),
+    )
+    excluida = str(excluir_data or "")[:10]
+    valores = []
+    min_hoje = None
+    for row in rows:
+        preco = float(row["preco_min_dia"])
+        if row["data_coleta"] == ref_str:
+            min_hoje = preco
+        if row["data_coleta"] != excluida:
+            valores.append(preco)
 
     return {
-        "min_180d": round(min(valores), 2),
-        "mediana_180d": round(float(statistics.median(valores)), 2),
-        "media_180d": round(float(statistics.mean(valores)), 2),
+        "min_hoje": min_hoje,
+        "min_180d": round(min(valores), 2) if valores else None,
+        "mediana_180d": round(float(statistics.median(valores)), 2) if valores else None,
+        "media_180d": round(float(statistics.mean(valores)), 2) if valores else None,
         "dias_observados": len(valores),
     }
 

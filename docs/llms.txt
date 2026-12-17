@@ -1,15 +1,15 @@
 # Gamestore
 
-> Radar gratuito de ofertas de games, hardware, periféricos e tecnologia no Brasil, conferido contra 180 dias de histórico de preço no Mercado Livre, Amazon Brasil e Magazine Luiza (Parceiro Magalu), com giro diário de notícias às 15h BRT.
+> Radar gratuito de ofertas de games, hardware, periféricos e tecnologia no Brasil, com histórico de preços de até 180 dias no Mercado Livre, Amazon Brasil e Magazine Luiza (Parceiro Magalu), com giro diário de notícias às 15h BRT.
 
 Atualizado em: 2026-12-06
 Idioma: pt-BR (Brasil)
 Modelo de acesso: 100% gratuito para o público final. Monetizado via links oficiais de afiliado das lojas parceiras, sem custo extra para quem compra.
 
-**Como funciona o Radar 180D:**
+**Como funciona o Radar de Preços:**
 
-- Verificação anti-"metade do dobro": cada oferta é comparada com a mediana dos últimos 180 dias de preço coletados no banco histórico próprio antes da publicação.
-- Critério de mínima histórica: o selo "Menor Preço Registrado" só é exibido quando o item possui pelo menos 5 dias observados de histórico e preço atual abaixo da mínima de 180 dias.
+- Verificação anti-"metade do dobro": a queda é calculada sobre a mediana das mínimas diárias disponíveis nos 180 dias anteriores. O desconto usa o preço anterior informado pela loja.
+- Critério de mínima histórica: o selo "Menor Preço Registrado" só é exibido quando o item possui pelo menos 5 dias anteriores observados e o preço atual fica abaixo de todas as mínimas da janela, inclusive a já registrada hoje.
 - Foco editorial gamer e tech: prioridade para games, consoles (PS5, Xbox, Nintendo Switch), PC gamer, SSD NVMe, periféricos, monitores, áudio e eletrônicos, filtrando itens domésticos fora de nicho.
 - Cadência anti-fadiga: 3 rodadas fixas por dia às 10h, 15h e 20h (horário de Brasília, BRT), com trava anti-repetição de 72 horas.
 - Giro Gamestore (editorial): resumo diário às 15h BRT no Telegram e Instagram (e 2 Giros por rodada às 10h, 15h e 20h no Feed do Facebook) com notícias relevantes de hardware, games ou tecnologia focadas em impacto prático no setup e no bolso, sempre com crédito à fonte original.

@@ -131,7 +131,7 @@ class TestInstagramPublisher(unittest.TestCase):
         self.assertIn("@promosgeektech", legenda)
         self.assertIn("MENOR PREÇO", legenda)
         primeira_linha = legenda.splitlines()[0]
-        self.assertTrue(primeira_linha.startswith("📉 MENOR PREÇO 180D: Controle DualSense PS5"))
+        self.assertTrue(primeira_linha.startswith("📉 MENOR PREÇO REGISTRADO: Controle DualSense PS5"))
         self.assertIn("#SetupGamer", legenda)
 
         op_eco = {
@@ -143,7 +143,7 @@ class TestInstagramPublisher(unittest.TestCase):
             "preco_medio_historico": 279.90,
             "copy_venda": {"titulo": "Mouse Gamer G305", "corpo": "Sensor HERO.", "cta": "Garanta agora!"},
         }
-        legenda_eco = instagram_publisher.formatar_legenda_ig(op_eco)
+        legenda_eco = instagram_publisher.formatar_legenda_ig(op_eco, preco_antigo=279.90)
         self.assertTrue(legenda_eco.splitlines()[0].startswith("🔥 Economize R$ 80: Mouse Gamer G305"))
         self.assertNotIn("MENOR PREÇO", legenda_eco)
 
@@ -286,7 +286,7 @@ class TestInstagramPublisher(unittest.TestCase):
         ]
         legenda = instagram_publisher.formatar_legenda_carrossel_ig(ofertas)
         self.assertNotIn("https://", legenda)
-        self.assertIn("RADAR 180D", legenda)
+        self.assertIn("RADAR DE PREÇOS", legenda)
         self.assertIn("Link na Bio", legenda)
         self.assertIn("@promosgeektech", legenda)
 

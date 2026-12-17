@@ -119,7 +119,7 @@ class TestVitrineGenerator(unittest.TestCase):
         self.assertIn("matt_tool=61727000", o2["url_afiliado"])
         self.assertIn("matt_word=rafaelmelo825", o2["url_afiliado"])
         self.assertEqual(o2["loja_slug"], "mercadolivre")
-        self.assertTrue(o2["economia_relevante"])
+        self.assertFalse(o2["economia_relevante"])  # há mediana, sem preço antigo da loja
 
         # Posição 3: iPhone 0,73% -> economia_relevante MUST be False e preco_referencia zerado
         o3 = ofertas[2]

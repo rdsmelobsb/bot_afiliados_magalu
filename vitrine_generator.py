@@ -15,6 +15,7 @@ import unicodedata
 from urllib import parse as urllib_parse
 
 from catalogo_ofertas import indexar_candidatas, montar_oportunidades
+from precos import desconto_loja, numero_br
 
 TZ_BRT = timezone(timedelta(hours=-3))
 DEFAULT_VITRINE_PATH = os.path.join("docs", "ofertas.json")
@@ -122,30 +123,6 @@ def _garantir_url_afiliado(url_raw, loja_slug):
     return url
 
 
-def _calcular_economia_relevante(preco_atual, preco_antigo, preco_medio_historico, percentual_desconto, queda_real_percent):
-    """
-    Aplica a regra factual de economia relevante (>= 5% e >= R$ 15, ou >= 10% em itens baratos).
-    Retorna `(economia_relevante, preco_referencia, economia_reais, desconto_exibicao)`.
-    """
-    atual = max(0.0, _safe_float(preco_atual, 0.0))
-    ant = max(0.0, _safe_float(preco_antigo, 0.0))
-    med = max(0.0, _safe_float(preco_medio_historico, 0.0))
-    desc_vit = max(0.0, _safe_float(percentual_desconto, 0.0))
-    queda = max(0.0, _safe_float(queda_real_percent, 0.0))
-
-    ref = ant if ant > atual else (med if med > atual else 0.0)
-    eco_reais = round(ref - atual, 2) if (atual > 0.0 and ref > atual) else 0.0
-    pct_ref = round((eco_reais / ref) * 100.0, 2) if (ref > 0.0 and eco_reais > 0.0) else 0.0
-    desc_efetivo = max(desc_vit, queda, pct_ref)
-
-    eco_ok = (pct_ref >= 5.0) and (eco_reais >= 15.0 or pct_ref >= 10.0)
-    desc_exibicao = int(round(desc_efetivo)) if desc_efetivo >= 5.0 else 0
-
-    if not eco_ok:
-        return False, 0.0, 0.0, desc_exibicao
-    return True, round(ref, 2), eco_reais, desc_exibicao
-
-
 def _inferir_rodada_brt(dt_brt):
     hora = dt_brt.hour
     if hora < 13:
@@ -224,22 +201,13 @@ def gerar_vitrine_ofertas_json(
             continue
 
         preco_antigo = op.get("preco_antigo")
-        preco_medio = op.get("preco_medio_historico")
-        desc_vit = op.get("percentual_desconto")
         queda_real = op.get("queda_real_percent")
-        is_min_hist = bool(
-            op.get("menor_preco_historico")
-            if op.get("menor_preco_historico") is not None and not _is_missing(op.get("menor_preco_historico"))
-            else False
-        )
+        is_min_hist = op.get("menor_preco_historico") is True
 
-        eco_ok, preco_ref, eco_reais, desc_exib = _calcular_economia_relevante(
-            preco_atual=preco_atual,
-            preco_antigo=preco_antigo,
-            preco_medio_historico=preco_medio,
-            percentual_desconto=desc_vit,
-            queda_real_percent=queda_real,
-        )
+        desconto, economia, eco_ok = desconto_loja(preco_atual, preco_antigo)
+        preco_ref = round(float(preco_antigo), 2) if eco_ok else 0.0
+        eco_reais = economia if eco_ok else 0.0
+        desc_exib = desconto if desconto >= 5 else 0.0
 
         img_url = _sanitizar_url_https(op.get("imagem_url") or "")
         categoria = _limpar_texto_vitrine(
@@ -248,9 +216,9 @@ def gerar_vitrine_ofertas_json(
         )
 
         if is_min_hist:
-            destaque = "Menor preço 180d"
+            destaque = "Menor preço registrado"
         elif desc_exib >= 5:
-            destaque = f"{desc_exib}% OFF"
+            destaque = f"{numero_br(desc_exib)}% OFF"
         else:
             destaque = "Oferta verificada"
 

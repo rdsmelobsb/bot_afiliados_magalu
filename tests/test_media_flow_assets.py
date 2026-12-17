@@ -100,7 +100,7 @@ class TestMediaFlowAssets(unittest.TestCase):
         with open(os.path.join(self.tmp_dir.name, "hf_job", "index.html"), "r", encoding="utf-8") as f_html:
             html_txt = f_html.read()
         self.assertNotIn('id="broll-bg"', html_txt)
-        self.assertIn("MENOR PREÇO 180D", html_txt)
+        self.assertIn("MENOR PREÇO REGISTRADO", html_txt)
 
     def test_descoberta_broll_outro_e_flags_ffmpeg_scrim_concat(self):
         bg_file = os.path.join(self.bg_dir, "bg_cyber_01.mp4")
@@ -294,8 +294,8 @@ class TestMediaFlowAssets(unittest.TestCase):
             "percentual_desconto": 29.0,
             "menor_preco_historico": True,
         }
-        roteiro_min = media_generator.montar_roteiro_locucao_oferta(op_min)
-        self.assertTrue(roteiro_min.startswith("Menor preço em 180 dias!"))
+        roteiro_min = media_generator.montar_roteiro_locucao_oferta(op_min, preco_antigo=699.90)
+        self.assertTrue(roteiro_min.startswith("Menor preço registrado!"))
         self.assertIn("Economia de 200 reais!", roteiro_min)
         self.assertIn("Link na bio ou no primeiro comentário.", roteiro_min)
         self.assertIn("@promosgeektech".replace("@", ""), roteiro_min.lower())
@@ -308,7 +308,7 @@ class TestMediaFlowAssets(unittest.TestCase):
             "percentual_desconto": 28.0,
             "menor_preco_historico": False,
         }
-        roteiro_eco = media_generator.montar_roteiro_locucao_oferta(op_sem_min)
+        roteiro_eco = media_generator.montar_roteiro_locucao_oferta(op_sem_min, preco_antigo=279.90)
         self.assertTrue(roteiro_eco.startswith("Economize 80 reais agora!"))
         self.assertNotIn("menor preço", roteiro_eco.lower())
         self.assertNotIn("mínima", roteiro_eco.lower())

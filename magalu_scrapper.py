@@ -37,6 +37,7 @@ from io import BytesIO
 
 import storage_db
 from catalogo_ofertas import indexar_candidatas, montar_oportunidades
+from precos import desconto_loja, numero_br
 
 try:
     from PIL import Image
@@ -1630,33 +1631,25 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
     for row in intercalados[:total_alvo]:
         nome = str(row.get("nome_produto") or "Oferta Selecionada").strip()
         preco = float(row.get("preco_atual", 0.0) or 0.0)
-        preco_ant = float(row.get("preco_antigo", preco) or preco)
-        desc = float(row.get("percentual_desconto", 0.0) or 0.0)
+        preco_ant = row.get("preco_antigo")
+        desc, economia, eco_ok = desconto_loja(preco, preco_ant)
         loja = str(row.get("loja") or storage_db.inferir_loja_por_sku(row.get("sku", ""))).strip()
         is_min = bool(row.get("menor_preco_historico", False))
         queda = float(row.get("queda_real_percent", 0.0) or 0.0)
-        med_hist = float(row.get("preco_medio_historico", 0.0) or 0.0)
-        _, economia, eco_ok = calcular_desconto_efetivo(
-            preco_atual=preco,
-            preco_antigo=preco_ant,
-            preco_medio_historico=med_hist,
-            percentual_desconto=desc,
-            queda_real_percent=queda,
-        )
 
         titulo = (nome[:47] + "...") if len(nome) > 50 else nome
         if is_min:
-            corpo = f"Bateu o menor preço em 180 dias ({queda:.0f}% abaixo da mediana recente) — queda real comprovada."
+            corpo = f"Menor preço registrado pelo radar em {loja}."
         elif eco_ok and economia >= 30 and desc >= 10:
-            corpo = f"Corte real de R$ {economia:,.0f} frente ao valor anterior ({desc:.0f}% OFF) nesta janela em {loja}.".replace(",", ".")
+            corpo = f"Economize R$ {numero_br(economia)} em relação ao preço anterior de {loja} ({numero_br(desc)}% OFF)."
         elif queda >= 5:
-            corpo = f"Está {queda:.0f}% abaixo da mediana dos últimos 6 meses em {loja}, saindo por R$ {preco:.2f}."
+            corpo = f"Está {numero_br(queda)}% abaixo da mediana observada em {loja}, saindo por R$ {preco:.2f}."
         else:
             corpo = f"Condição competitiva no radar em {loja} por R$ {preco:.2f} para upgrade direto no setup."
         cta = (
-            f"Economize R$ {economia:,.0f} garantindo agora!".replace(",", ".")
+            f"Economize R$ {numero_br(economia)} garantindo agora!"
             if (eco_ok and economia >= 20)
-            else (f"Garanta com {desc:.0f}% OFF enquanto dura!" if desc >= 5 else "Confira o preço antes do reajuste!")
+            else (f"Garanta com {numero_br(desc)}% OFF enquanto dura!" if desc >= 5 else "Confira o preço antes do reajuste!")
         )
 
         resultado.append({
@@ -1665,7 +1658,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
             "loja": loja,
             "categoria": row.get("categoria", "Geral"),
             "preco_atual": preco,
-            "preco_antigo": float(row.get("preco_antigo", preco) or preco),
+            "preco_antigo": float(preco_ant) if economia else None,
             "percentual_desconto": desc,
             "comissao_percent": row.get("comissao_percent"),
             "lucro_estimado_reais": row.get("lucro_estimado_reais"),
@@ -1804,7 +1797,8 @@ def formatar_oportunidades_html(oportunidades_dict):
         for i, op in enumerate(oportunidades_dict.get("oportunidades", [])):
             copy = op.get("copy_venda", {})
             preco_atual = float(op.get('preco_atual', 0.0) or 0.0)
-            desconto = float(op.get('percentual_desconto', 0.0) or 0.0)
+            desconto = desconto_loja(preco_atual, op.get("preco_antigo"))[0]
+            desconto_txt = f"{numero_br(desconto)}% OFF" if desconto else "N/A"
             comissao = op.get('comissao_percent')
             lucro = op.get('lucro_estimado_reais')
 
@@ -1820,7 +1814,7 @@ def formatar_oportunidades_html(oportunidades_dict):
                 <h3 style="color: #0086ff; margin-top: 0;">[{loja_nome}] Oportunidade {i+1}: {op.get('nome_produto', 'N/A')}</h3>
                 <p>
                     <strong>Preço:</strong> R$ {preco_atual:.2f} | 
-                    <strong>Desconto:</strong> <span style="color: #c00;">{desconto}% OFF</span> | 
+                    <strong>Desconto:</strong> <span style="color: #c00;">{desconto_txt}</span> |
                     <strong>Comissão Afiliado:</strong> <span style="color: #008000; font-weight: bold;">{comissao_str} (~{lucro_str}/venda)</span>
                 </p>
                 <div style="background-color: #fff; border: 1px dashed #ccc; padding: 12px; margin-top: 15px;">
@@ -1978,9 +1972,11 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     copy = oportunidade.get("copy_venda", {})
     titulo = copy.get("titulo") or oportunidade.get("nome_produto", "Super Oferta!")
     corpo = copy.get("corpo", "")
-    cta = copy.get("cta", "Garanta o seu com desconto!")
+    cta = copy.get("cta", "Confira na loja!")
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     url_afiliado = oportunidade.get("url_afiliado", "")
     ident_loja = _resolver_identidade_loja(oportunidade)
     badge = ident_loja["badge_tg"]
@@ -1991,7 +1987,7 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            selo_radar = f"📉 <b>MENOR PREÇO REGISTRADO!</b> (Média anterior: R$ {media_ant:.2f})\n"
+            selo_radar = f"📉 <b>MENOR PREÇO REGISTRADO!</b> (Mediana anterior: R$ {media_ant:.2f})\n"
         else:
             selo_radar = "📉 <b>MENOR PREÇO REGISTRADO!</b>\n"
 
@@ -1999,11 +1995,13 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     if corpo:
         texto_caption += f"{corpo}\n\n"
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         texto_caption += f"❌ De: <s>R$ {float(preco_antigo):.2f}</s>\n"
 
     texto_caption += f"✅ <b>Por apenas: R$ {preco_atual:.2f}</b>\n"
-    texto_caption += f"📉 <b>Desconto: {desconto:.0f}% OFF</b>\n\n"
+    if desconto >= 5:
+        texto_caption += f"📉 <b>Desconto: {numero_br(desconto)}% OFF</b>\n"
+    texto_caption += "\n"
     texto_caption += f"⚡ <i>{cta}</i>"
 
     # Botão de Ação Inline (Leva direto pro seu link de afiliado)
@@ -2176,7 +2174,9 @@ def formatar_texto_tweet(oportunidade, preco_antigo=None):
     titulo = (titulo_raw[:85] + "...") if len(titulo_raw) > 88 else titulo_raw
 
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_afiliado.lower() else "Magalu")
     badge = "🟡 [MERCADO LIVRE]" if "mercado" in loja.lower() else "🔵 [MAGALU]"
@@ -2185,14 +2185,14 @@ def formatar_texto_tweet(oportunidade, preco_antigo=None):
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Mediana anterior: R$ {media_ant:.2f})")
         else:
             linhas.append("📉 MENOR PREÇO REGISTRADO!")
     linhas.extend([f"🔥 {titulo}", ""])
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por: R$ {preco_atual:.2f}")
 
@@ -2343,14 +2343,16 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
     corpo = (copy.get("corpo") or "").strip()
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     badge = _resolver_identidade_loja(oportunidade)["badge_fb"]
 
     linhas = [f"{badge}"]
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Mediana anterior: R$ {media_ant:.2f})")
         else:
             linhas.append("📉 MENOR PREÇO REGISTRADO!")
     linhas.extend([f"🔥 {titulo}", ""])
@@ -2358,10 +2360,10 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
         linhas.append(corpo[:140])
         linhas.append("")
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por: R$ {preco_atual:.2f}")
 
@@ -2598,24 +2600,26 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     cta = (copy.get("cta") or "Aproveite antes que o preço suba!").strip()
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     badge = _resolver_identidade_loja(oportunidade)["badge_fb"]
 
     linhas = [f"{badge}"]
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Mediana anterior: R$ {media_ant:.2f})")
         else:
             linhas.append("📉 MENOR PREÇO REGISTRADO!")
     linhas.extend([f"🔥 {titulo}", ""])
     if corpo:
         linhas.extend([corpo, ""])
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f}")
 
@@ -2805,8 +2809,8 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
 def formatar_legenda_top3_facebook(ofertas):
     """Monta legenda limpa (SEM URLs) para o post multi-foto Top 3 Achados da noite no Facebook Gamestore."""
     linhas = [
-        "📊 RADAR 180D • TOP 3 ACHADOS DA NOITE",
-        "Preços conferidos contra a mediana dos últimos 180 dias — zero metade do dobro.",
+        "📊 RADAR DE PREÇOS • TOP 3 ACHADOS DA NOITE",
+        "O radar compara os preços com o histórico disponível.",
         "",
     ]
     for idx, item in enumerate(list(ofertas or [])[:3], start=1):
@@ -2824,14 +2828,9 @@ def formatar_legenda_top3_facebook(ofertas):
             loja_tag = "🟡 Mercado Livre"
         else:
             loja_tag = "🔵 Magalu"
-        selo = " • 📉 Mínima 180D" if (op or {}).get("menor_preco_historico") else ""
-        ref = float(preco_ant or 0.0)
-        if ref <= preco_atual:
-            ref = float((op or {}).get("preco_medio_historico") or 0.0)
-        eco_val = round(ref - preco_atual, 2) if (preco_atual > 0 and ref > preco_atual) else 0.0
-        eco_pct = round((eco_val / ref) * 100.0, 2) if (ref > 0 and eco_val > 0) else 0.0
-        eco_ok = (eco_pct >= 5.0) and (eco_val >= 15.0 or eco_pct >= 10.0)
-        eco_txt = f" (economia de R$ {eco_val:.0f})" if eco_ok else ""
+        selo = " • 📉 Mínima observada" if (op or {}).get("menor_preco_historico") else ""
+        _, eco_val, eco_ok = desconto_loja(preco_atual, preco_ant)
+        eco_txt = f" (economia de R$ {numero_br(eco_val)})" if eco_ok else ""
         linhas.append(f"{idx}. {nome} — R$ {preco_atual:.2f}{eco_txt} [{loja_tag}{selo}]")
 
     linhas.extend([
@@ -2839,7 +2838,7 @@ def formatar_legenda_top3_facebook(ofertas):
         "💬 Os 3 links oficiais com rastreamento estão no 1º comentário abaixo!",
         "📢 Alertas mais rápidos às 10h, 15h e 20h no Telegram: @promosgeektech",
         "",
-        "#Radar180D #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
+        "#RadarDePrecos #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
     ])
     return "\n".join(linhas)
 
@@ -3229,7 +3228,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
         time.sleep(3)
 
-    # --- 3. TOP 3 RADAR DO DIA ("RADAR 180D • TOP 3 ACHADOS") — 1x/dia à noite (20h BRT) no Facebook e Instagram ---
+    # --- 3. TOP 3 RADAR DO DIA ("RADAR DE PREÇOS • TOP 3 ACHADOS") — 1x/dia à noite (20h BRT) no Facebook e Instagram ---
     try:
         try:
             import instagram_publisher
@@ -3460,40 +3459,8 @@ def calcular_desconto_efetivo(
     min_pct_relevante=5.0,
     min_reais_relevante=15.0,
 ):
-    """
-    Calcula o maior desconto/queda percentual real do item e verifica se a economia
-    atinge relevância mínima (>= 5% e >= R$ 15, ou >= 10% em itens baratos).
-    Retorna `(desconto_efetivo_pct, economia_reais, economia_relevante_bool)`.
-    """
-    try:
-        atual = float(preco_atual or 0.0)
-    except (TypeError, ValueError):
-        atual = 0.0
-    try:
-        ant = float(preco_antigo or 0.0)
-    except (TypeError, ValueError):
-        ant = 0.0
-    try:
-        med = float(preco_medio_historico or 0.0)
-    except (TypeError, ValueError):
-        med = 0.0
-    try:
-        desc_vit = max(0.0, float(percentual_desconto or 0.0))
-    except (TypeError, ValueError):
-        desc_vit = 0.0
-    try:
-        queda_180 = max(0.0, float(queda_real_percent or 0.0))
-    except (TypeError, ValueError):
-        queda_180 = 0.0
-
-    ref = ant if ant > atual else (med if med > atual else 0.0)
-    eco_reais = round(ref - atual, 2) if (atual > 0.0 and ref > atual) else 0.0
-    pct_ref = round((eco_reais / ref) * 100.0, 2) if (ref > 0.0 and eco_reais > 0.0) else 0.0
-    desc_efetivo = round(max(desc_vit, queda_180, pct_ref), 2)
-    eco_ok = (desc_efetivo >= float(min_pct_relevante)) and (
-        eco_reais >= float(min_reais_relevante) or desc_efetivo >= 10.0
-    )
-    return desc_efetivo, eco_reais, eco_ok
+    """Mantém a assinatura legada. Só o preço anterior da loja comprova desconto."""
+    return desconto_loja(preco_atual, preco_antigo, min_pct_relevante, min_reais_relevante)
 
 
 def _fator_conversao_desconto(desconto_efetivo):
@@ -3540,13 +3507,8 @@ def calcular_score_qualidade_item(
         lucro_f = 0.0
 
     is_min = bool(menor_preco_historico)
-    desc_efetivo, _, _ = calcular_desconto_efetivo(
-        preco_atual=preco_f,
-        preco_antigo=preco_antigo,
-        preco_medio_historico=preco_medio_historico,
-        percentual_desconto=desc_f,
-        queda_real_percent=queda_f,
-    )
+    # O ranking pode valorizar tanto a queda histórica quanto o desconto da loja.
+    desc_efetivo = max(desc_f, queda_f)
     fator_conv = _fator_conversao_desconto(desc_efetivo)
     bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
 
@@ -3608,13 +3570,8 @@ def calcular_score_distribuicao(op, perfil="telegram"):
         lucro_f = 0.0
 
     is_min = bool(op.get("menor_preco_historico"))
-    desc_efetivo, _, _ = calcular_desconto_efetivo(
-        preco_atual=preco_f,
-        preco_antigo=op.get("preco_antigo", 0.0),
-        preco_medio_historico=op.get("preco_medio_historico", 0.0),
-        percentual_desconto=desc_f,
-        queda_real_percent=queda_f,
-    )
+    # O ranking pode valorizar tanto a queda histórica quanto o desconto da loja.
+    desc_efetivo = max(desc_f, queda_f)
     fator_conv = _fator_conversao_desconto(desc_efetivo)
     bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
 
@@ -3658,7 +3615,7 @@ def enriquecer_e_atualizar_historico_precos(
       1) Consulta min_180d, mediana_180d e dias_observados ANTES de gravar a rodada atual
          (nunca compara o SKU com o próprio preço da rodada).
       2) Usa mediana_180d em preco_medio_historico e queda_real_percent (proteção contra picos artificiais).
-      3) Só ativa menor_preco_historico=True quando dias_observados >= 5 E preco_atual < min_180d.
+      3) Só ativa menor_preco_historico=True quando dias_observados >= 5 e bate todas as mínimas, inclusive a de hoje.
       4) Grava os preços da rodada em lote no SQLite após concluir todas as leituras.
     """
     hoje = str(data_coleta or datetime.now().strftime("%Y-%m-%d"))[:10]
@@ -3680,6 +3637,7 @@ def enriquecer_e_atualizar_historico_precos(
         conn = storage_db.conectar_db(db_path)
         storage_db.inicializar_db(conn)
 
+    descontos = []
     quedas_reais = []
     minimas_hist = []
     medias_hist = []
@@ -3702,12 +3660,13 @@ def enriquecer_e_atualizar_historico_precos(
             is_minima = False
             mediana_ref = 0.0
 
-            if sku and preco > 0:
+            descontos.append(desconto_loja(preco, row.get("preco_antigo"))[0])
+            if sku and math.isfinite(preco) and preco > 0:
                 stats = storage_db.obter_estatisticas_sku(
                     conn,
                     sku=sku,
                     loja=loja,
-                    dias=dias,
+                    dias=min(int(dias), 180),
                     data_referencia=hoje,
                     excluir_data=hoje,
                 )
@@ -3721,7 +3680,9 @@ def enriquecer_e_atualizar_historico_precos(
                         queda_pct = round(((mediana_ref - preco) / mediana_ref) * 100.0, 1)
 
                 # Trava anti-"metade do dobro" + warm-up: exige >= 5 dias anteriores e estar estritamente abaixo da mínima
-                if dias_obs >= 5 and min_180d is not None and preco < float(min_180d):
+                min_hoje = stats.get("min_hoje")
+                if (dias_obs >= 5 and min_180d is not None and preco < min_180d
+                        and (min_hoje is None or preco < min_hoje)):
                     is_minima = True
                     qtd_minimas += 1
 
@@ -3754,12 +3715,14 @@ def enriquecer_e_atualizar_historico_precos(
 
     if is_df:
         produtos = produtos.copy()
+        produtos["percentual_desconto"] = descontos
         produtos["queda_real_percent"] = quedas_reais
         produtos["menor_preco_historico"] = minimas_hist
         produtos["preco_medio_historico"] = medias_hist
         return produtos
 
-    for row, q, m, med in zip(linhas, quedas_reais, minimas_hist, medias_hist):
+    for row, d, q, m, med in zip(linhas, descontos, quedas_reais, minimas_hist, medias_hist):
+        row["percentual_desconto"] = d
         row["queda_real_percent"] = q
         row["menor_preco_historico"] = m
         row["preco_medio_historico"] = med

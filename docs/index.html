@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ofertas Gamer, Hardware e Tech (Radar 180d) | Gamestore</title>
+    <title>Ofertas Gamer, Hardware e Tech (Radar de Preços) | Gamestore</title>
     <meta
       name="description"
-      content="Ofertas e promoções de games, PC gamer e periféricos verificadas em 180 dias de preço no Mercado Livre, Magalu e Amazon Brasil. Canal grátis no Telegram."
+      content="Ofertas e promoções de games, PC gamer e periféricos com histórico de até 180 dias no Mercado Livre, Magalu e Amazon Brasil. Canal grátis no Telegram."
     />
     <meta name="theme-color" content="#0A0B0E" />
     <meta property="og:type" content="website" />
@@ -14,10 +14,10 @@
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:url" content="https://ofertasgamestore.com.br/" />
     <meta property="og:image" content="https://ofertasgamestore.com.br/assets/logo-gamestore.png" />
-    <meta property="og:title" content="Ofertas Gamer, Hardware e Tech (Radar 180d) | Gamestore" />
+    <meta property="og:title" content="Ofertas Gamer, Hardware e Tech (Radar de Preços) | Gamestore" />
     <meta
       property="og:description"
-      content="Ofertas e promoções de games, PC gamer e periféricos verificadas em 180 dias de preço no Mercado Livre, Magalu e Amazon Brasil. Canal grátis no Telegram."
+      content="Ofertas e promoções de games, PC gamer e periféricos com histórico de até 180 dias no Mercado Livre, Magalu e Amazon Brasil. Canal grátis no Telegram."
     />
     <meta name="twitter:card" content="summary" />
     <link rel="icon" type="image/png" href="./assets/logo-gamestore.png" />
@@ -836,7 +836,7 @@
       <header class="masthead">
         <span class="masthead-brand">
           <span class="masthead-dot" aria-hidden="true"></span>
-          <span>GAMESTORE / RADAR 180D</span>
+          <span>GAMESTORE / RADAR DE PREÇOS</span>
         </span>
         <span class="masthead-time" id="vitrine-updated">3x ao dia</span>
       </header>
@@ -856,14 +856,14 @@
             <h1 class="hero-title">Gamestore</h1>
             <p class="hero-handle">@gamestore.afiliado</p>
             <p class="hero-desc">
-              Achados de games, hardware e tech sem metade do dobro, conferidos contra 180 dias de preço.
+              Achados de games, hardware e tech com preços comparados ao histórico disponível.
             </p>
           </div>
         </section>
 
         <section class="facts-strip" aria-label="Resumo do radar">
           <div class="fact-box">
-            <span class="fact-value">180 dias</span>
+            <span class="fact-value">Até 180 dias</span>
             <span class="fact-label">Histórico de preço</span>
           </div>
           <div class="fact-box">
@@ -928,14 +928,14 @@
               <button type="button" class="filter-pill" data-filtro="mercadolivre" aria-pressed="false">Mercado Livre</button>
               <button type="button" class="filter-pill" data-filtro="amazon" aria-pressed="false">Amazon BR</button>
               <button type="button" class="filter-pill" data-filtro="magalu" aria-pressed="false">Magalu</button>
-              <button type="button" class="filter-pill" data-filtro="minima" aria-pressed="false">Menor 180D</button>
+              <button type="button" class="filter-pill" data-filtro="minima" aria-pressed="false">Mínima observada</button>
             </div>
           </div>
 
           <div id="vitrine-grid" class="vitrine-grid" aria-live="polite">
             <div class="vitrine-empty">
               <p class="vitrine-empty-title">Carregando achados da rodada</p>
-              <p class="vitrine-empty-sub">Buscando ofertas verificadas do Radar 180d.</p>
+              <p class="vitrine-empty-sub">Buscando ofertas verificadas do Radar de Preços.</p>
             </div>
           </div>
         </section>
@@ -1235,12 +1235,12 @@
           if (oferta.menor_preco_historico === true) {
             const minTag = document.createElement("span");
             minTag.className = "deal-tag deal-tag--minima";
-            minTag.textContent = "Menor 180d";
+            minTag.textContent = "Mínima observada";
             badges.appendChild(minTag);
           } else if (Number(oferta.desconto_percent || 0) >= 5) {
             const offTag = document.createElement("span");
             offTag.className = "deal-tag deal-tag--off";
-            offTag.textContent = "-" + Math.round(Number(oferta.desconto_percent)) + "% OFF";
+            offTag.textContent = "-" + Number(oferta.desconto_percent).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "% OFF";
             badges.appendChild(offTag);
           }
 
