@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 import storage_db
+from catalogo_ofertas import indexar_candidatas, montar_oportunidades
 
 try:
     from PIL import Image
@@ -115,51 +116,38 @@ Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame
 * `seller_id`: Identificador do vendedor ('magazineluiza' para 1P direto, nome da loja parceira para 3P, ou 'Mercado Livre Full').
 * `comissao_percent`: O percentual de comissão do afiliado (ex: 5.0 para 5%).
 * `lucro_estimado_reais`: O valor líquido estimado em R$ de comissão por venda (preco_atual * comissao_percent / 100).
-* `menor_preco_historico`: Booleano (`true` ou `false`) indicando se o preço atual bateu a mínima real de 180 dias após warm-up mínimo de 5 dias.
-* `queda_real_percent`: Queda percentual real em relação à mediana de 180 dias.
-* `preco_medio_historico`: Preço mediano de referência nos últimos 180 dias (em R$).
+* `menor_preco_historico`: Booleano (`true` ou `false`) indicando se o preço atual bateu a mínima observada após warm-up mínimo de 5 dias.
+* `queda_real_percent`: Queda percentual real em relação à mediana observada.
+* `preco_medio_historico`: Preço mediano de referência no histórico disponível (em R$).
 
 **4. PROCESSO DE DECISÃO ESTRATÉGICA (THOUGHT_PROCESS):**
 Seu objetivo é identificar EXATAMENTE a quantidade e distribuição de lojas pedida na instrução do usuário (padrão: 15 Mercado Livre + 5 Magalu, ou cota proporcional quando uma loja tiver menos candidatos inéditos disponíveis). Nunca trave tentando achar itens inexistentes de uma loja se o usuário informou cota ajustada.
 
 Dentro de cada loja, priorize com base nesta hierarquia de decisão:
-* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana de 180d e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 1.500 que não tenham pelo menos 8% de queda/desconto real, salvo se faltar catálogo na loja.
+* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana observada e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 1.500 que não tenham pelo menos 8% de queda/desconto real, salvo se faltar catálogo na loja.
 * **Filtro 2: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 (ponto doce de compra por impulso) ou eletrônicos de alta demanda com desconto real.
 * **Filtro 3: Lucro Líquido Ponderado por Conversão (Peso 20%)**: Valorize `lucro_estimado_reais` SOMENTE como desempate entre ofertas que tenham desconto/queda real comprovada (nunca deixe comissão alta em item sem desconto vencer um achado de 20%–50% OFF).
 * **Filtro 4: Variedade Real (Anti-Duplicata)**: Nunca escolha 2 ou 3 variações quase idênticas do mesmo modelo (ex: mesmo PC gamer ou mesmo notebook variando só cor/RAM) na mesma rodada.
 
 **5. DIRETRIZ DE SAÍDA (OUTPUT):**
-Sua resposta deve ser um JSON ESTRITO e COMPACTO. O JSON deve conter a chave principal `"oportunidades"` com a quantidade exata solicitada no prompt do usuário, intercalando as lojas disponíveis. Não inclua `url_afiliado` nem `imagem_url` no JSON (nosso backend injeta os links de rastreio pelo `sku_selecionado`), mantendo textos enxutos para não estourar o limite de tokens.
+Responda em JSON compacto. Intercale as lojas e envie apenas o SKU selecionado e a copy de cada oferta.
+Use o SKU exato da lista. Escreva em português brasileiro para quem joga ou monta o próprio setup.
+Descreva um uso prático apoiado no nome do produto. Evite especificações inventadas e frases prontas como "eleve seu nível" e "Não é apenas X, é Y".
+**REGRA DE VERACIDADE DO RADAR** O sistema acrescenta os dados comerciais e históricos.
+Omita preços, descontos, mínimas, condições comerciais, links e números que não façam parte do modelo.
 
-**Cumpra este formato EXATAMENTE:**
 {
   "oportunidades": [
     {
       "sku_selecionado": "SKU_DO_PRODUTO_1",
-      "nome_produto": "Nome do Produto 1",
-      "loja": "Mercado Livre",
-      "preco_atual": 49.90,
-      "percentual_desconto": 30,
-      "comissao_percent": 5.0,
-      "lucro_estimado_reais": 2.50,
-      "razao_selecao": "Justificativa breve (max 12 palavras).",
       "copy_venda": {
-        "titulo": "Título Direto de Benefício (Max 50 caracteres)",
-        "corpo": "1-2 frases curtas: ganho real no setup/uso + economia concreta em R$ ou %.",
-        "cta": "Call to Action direto (Ex: 'Economize R$ 120 garantindo agora!')"
+        "titulo": "Controle para PS5",
+        "corpo": "Chame os amigos para jogar no sofá.",
+        "cta": "Confira na loja!"
       }
     }
   ]
 }
-
-**6. PRINCÍPIOS DE COPYWRITING (MARKETINGSKILLS: COPYWRITING + COPY-EDITING + PSYCHOLOGY):**
-A copy **NÃO** é robótica nem descritiva; ela fala de **gamer/entusiasta para gamer/entusiasta** em PT-BR natural:
-* **Jobs to Be Done & "So What?":** Mostre o que o leitor ganha na prática (rodar liso, acabar com gargalo, montar setup sem estourar o orçamento, economizar R$ X reais de verdade).
-* **Ancoragem Real de Valor:** SOMENTE quando o desconto ou queda real for **≥ 5%** (e relevante frente ao preço do produto), cite a economia concreta (ex.: *"R$ 240 abaixo do valor normal"* ou *"18% abaixo da mediana dos últimos 6 meses"*). NUNCA destaque no título, corpo ou CTA economias triviais abaixo de 5% (ex.: *"R$ 45 abaixo da média"* num item de R$ 6.000), nem invente especificações ou preços.
-* **BANIR AI-TELLS (PROIBIDO):**
-  - NUNCA use frases prontas de IA: *"Não é apenas X, é Y"*, *"Sem X, sem Y, sem Z"*, *"eleve seu nível"*, *"revolucione"*, *"experiência incomparável"*, *"não perca essa oportunidade incrível"*, *"Pensando em..."*, *"Este produto é..."*.
-  - Corte adjetivos vazios (*"incrível"*, *"imperdível"*, *"definitivo"*) e troque por fato concreto.
-* **REGRA DE VERACIDADE DO RADAR (OBRIGATÓRIA):** É estritamente proibido mencionar "mínima histórica", "menor preço registrado", "menor preço", "em mínima" ou "recorde de preço" no título, corpo ou CTA de qualquer produto cujo campo `menor_preco_historico` seja `false` (ou ausente). Só use essa alegação quando `menor_preco_historico` for explicitamente `true`.
 """
 
 # --- 3. Funções de Scraping e Processamento ---
@@ -1470,7 +1458,7 @@ def _recuperar_objetos_json_parciais(texto):
         try:
             obj, end = decoder.raw_decode(texto, pos)
             if isinstance(obj, dict) and (
-                obj.get("sku_selecionado") or obj.get("nome_produto")
+                obj.get("sku_selecionado") or obj.get("sku") or obj.get("nome_produto")
             ):
                 recuperados.append(obj)
                 idx = end
@@ -1509,7 +1497,7 @@ def _extrair_lista_oportunidades_de_estrutura(parsed):
     return [
         op for op in candidatos
         if isinstance(op, dict) and (
-            op.get("nome_produto") or op.get("sku_selecionado") or op.get("url_afiliado")
+            op.get("nome_produto") or op.get("sku_selecionado") or op.get("sku") or op.get("url_afiliado")
         )
     ]
 
@@ -1574,7 +1562,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
     Gera seleção determinística (respeitando cotas e diversidade de modelos) a partir das candidatas
     caso o Gemini falhe, retorne JSON truncado ou lista vazia — evita perda silenciosa dos canais.
     """
-    itens = _converter_candidatas_para_lista(candidatas)
+    itens = list(indexar_candidatas(candidatas).values())
     if not itens:
         return []
 
@@ -1744,25 +1732,15 @@ def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_m
                 f"válidas foram resgatadas do retorno (chars={len(raw_str)})."
             )
 
+    total_alvo = sum(cotas_alvo.values()) if cotas_alvo is not None else (int(qtd_ml) + int(qtd_magalu))
+    if candidatas_fallback is not None:
+        indice = indexar_candidatas(candidatas_fallback)
+        oportunidades = montar_oportunidades(oportunidades, indice)[:max(0, total_alvo)]
+
     if oportunidades:
-        total_alvo = sum(cotas_alvo.values()) if cotas_alvo is not None else (int(qtd_ml) + int(qtd_magalu))
-        if candidatas_fallback is not None and 0 < len(oportunidades) < total_alvo:
-            lista_cand = _converter_candidatas_para_lista(candidatas_fallback)
-            skus_usados = {
-                str(op.get("sku_selecionado", "") or "").strip()
-                for op in oportunidades
-                if op.get("sku_selecionado")
-            }
-            nomes_usados = {
-                str(op.get("nome_produto", "") or "").strip().lower()[:40]
-                for op in oportunidades
-                if op.get("nome_produto")
-            }
-            restantes = [
-                row for row in lista_cand
-                if str(row.get("sku", "") or "").strip() not in skus_usados
-                and str(row.get("nome_produto", "") or "").strip().lower()[:40] not in nomes_usados
-            ]
+        if candidatas_fallback is not None and len(oportunidades) < total_alvo:
+            skus_usados = {op["sku_selecionado"] for op in oportunidades}
+            restantes = [row for sku, row in indice.items() if sku not in skus_usados]
             faltam_total = total_alvo - len(oportunidades)
             if cotas_alvo is not None:
                 cotas_rest = {}
@@ -3789,59 +3767,13 @@ def enriquecer_e_atualizar_historico_precos(
 
 
 def enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos):
-    """Propaga sinais do Radar 180d e re-hidrata url_afiliado/imagem_url pelo SKU."""
+    """Revalida a seleção por SKU com os dados comerciais e históricos coletados."""
     if not oportunidades_dict or "oportunidades" not in oportunidades_dict:
         return oportunidades_dict
 
-    lista_produtos = _converter_candidatas_para_lista(df_produtos)
-    if not lista_produtos:
-        return oportunidades_dict
-
-    mapa_sku, mapa_url, mapa_nome = {}, {}, {}
-    for row in lista_produtos:
-        info = {
-            "menor_preco_historico": bool(row.get("menor_preco_historico", False)),
-            "queda_real_percent": float(row.get("queda_real_percent", 0.0) or 0.0),
-            "preco_medio_historico": float(row.get("preco_medio_historico", 0.0) or 0.0),
-            "url_afiliado": row.get("url_afiliado"),
-            "imagem_url": row.get("imagem_url"),
-            "preco_antigo": row.get("preco_antigo"),
-            "categoria": row.get("categoria"),
-            "loja": row.get("loja"),
-            "comissao_percent": row.get("comissao_percent"),
-            "lucro_estimado_reais": row.get("lucro_estimado_reais"),
-        }
-        sku = str(row.get("sku", ""))
-        url_af = str(row.get("url_afiliado", "") or "")
-        nome_norm = str(row.get("nome_produto", "") or "").strip().lower()[:40]
-        if sku:
-            mapa_sku[sku] = info
-        if url_af:
-            mapa_url[url_af] = info
-        if nome_norm:
-            mapa_nome[nome_norm] = info
-
-    for op in oportunidades_dict.get("oportunidades", []):
-        sku = str(op.get("sku_selecionado", ""))
-        url_op = str(op.get("url_afiliado", "") or "")
-        nome_op = str(op.get("nome_produto", "") or "").strip().lower()[:40]
-        extra = mapa_sku.get(sku) or mapa_url.get(url_op) or mapa_nome.get(nome_op)
-        if extra:
-            op["menor_preco_historico"] = extra["menor_preco_historico"]
-            op["queda_real_percent"] = extra["queda_real_percent"]
-            op["preco_medio_historico"] = extra["preco_medio_historico"]
-            for campo in (
-                "url_afiliado",
-                "imagem_url",
-                "preco_antigo",
-                "categoria",
-                "loja",
-                "comissao_percent",
-                "lucro_estimado_reais",
-            ):
-                if not op.get(campo) and extra.get(campo) is not None:
-                    op[campo] = extra[campo]
-
+    oportunidades_dict["oportunidades"] = montar_oportunidades(
+        oportunidades_dict["oportunidades"], indexar_candidatas(df_produtos)
+    )
     return oportunidades_dict
 
 
