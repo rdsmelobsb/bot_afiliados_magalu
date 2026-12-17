@@ -3,6 +3,8 @@ import os
 import re
 import time
 
+from precos import desconto_loja, numero_br
+
 try:
     import requests
 except ImportError:  # pragma: no cover
@@ -38,7 +40,9 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
     corpo = limpar_urls_legenda_ig(copy.get("corpo") or "")
     cta = limpar_urls_legenda_ig(copy.get("cta") or "Aproveite antes que o preço suba!")
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, eco_relevante = desconto_loja(preco_atual, preco_antigo)
 
     loja_raw = str(oportunidade.get("loja", "") or "").lower()
     if "amazon" in loja_raw:
@@ -49,25 +53,16 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
         badge = "🔵 [MAGALU]"
 
     media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
-    ref_preco = (
-        float(preco_antigo)
-        if (preco_antigo and float(preco_antigo) > preco_atual)
-        else (media_ant if media_ant > preco_atual else 0.0)
-    )
-    economia = round(ref_preco - preco_atual, 2) if (preco_atual > 0 and ref_preco > preco_atual) else 0.0
-    eco_pct = round((economia / ref_preco) * 100.0, 2) if (ref_preco > 0 and economia > 0) else 0.0
-    eco_relevante = (eco_pct >= 5.0) and (economia >= 15.0 or eco_pct >= 10.0)
-
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
     if is_min_hist:
-        linha1 = f"📉 MENOR PREÇO 180D: {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"📉 MENOR PREÇO 180D: {titulo}"
+        linha1 = f"📉 MENOR PREÇO REGISTRADO: {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"📉 MENOR PREÇO REGISTRADO: {titulo}"
     elif eco_relevante and economia >= 20:
-        linha1 = f"🔥 Economize R$ {economia:.0f}: {titulo}"
+        linha1 = f"🔥 Economize R$ {numero_br(economia)}: {titulo}"
     else:
         linha1 = f"🔥 {titulo} por R$ {preco_atual:.2f}" if preco_atual > 0 else f"🔥 {titulo}"
 
     if is_min_hist and media_ant > preco_atual:
-        linha2 = f"{badge} • Mediana 180d: R$ {media_ant:.2f}"
+        linha2 = f"{badge} • Mediana anterior: R$ {media_ant:.2f}"
     else:
         linha2 = badge
 
@@ -75,10 +70,10 @@ def formatar_legenda_ig(oportunidade, preco_antigo=None):
     if corpo:
         linhas.extend([corpo, ""])
 
-    if eco_relevante and preco_antigo and float(preco_antigo) > preco_atual:
+    if eco_relevante:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f}")
 
@@ -577,8 +572,8 @@ def espelhar_reel_fb_no_ig(
 def formatar_legenda_carrossel_ig(ofertas):
     """Monta legenda limpa (sem URLs) para o Carrossel Light 'Radar do Dia — Top 3 Achados' no Instagram."""
     linhas = [
-        "📊 RADAR 180D • TOP 3 ACHADOS DE HOJE",
-        "Preços conferidos contra a mediana dos últimos 180 dias — sem metade do dobro.",
+        "📊 RADAR DE PREÇOS • TOP 3 ACHADOS DE HOJE",
+        "O radar compara os preços com o histórico disponível.",
         "",
     ]
     for idx, item in enumerate(list(ofertas or [])[:3], start=1):
@@ -596,14 +591,9 @@ def formatar_legenda_carrossel_ig(ofertas):
             loja_tag = "🟡 Mercado Livre"
         else:
             loja_tag = "🔵 Magalu"
-        selo = " • 📉 Mínima 180D" if (op or {}).get("menor_preco_historico") else ""
-        ref = float(preco_ant or 0.0)
-        if ref <= preco_atual:
-            ref = float((op or {}).get("preco_medio_historico") or 0.0)
-        eco_val = round(ref - preco_atual, 2) if (preco_atual > 0 and ref > preco_atual) else 0.0
-        eco_pct = round((eco_val / ref) * 100.0, 2) if (ref > 0 and eco_val > 0) else 0.0
-        eco_ok = (eco_pct >= 5.0) and (eco_val >= 15.0 or eco_pct >= 10.0)
-        eco_txt = f" (economia de R$ {eco_val:.0f})" if eco_ok else ""
+        selo = " • 📉 Mínima observada" if (op or {}).get("menor_preco_historico") else ""
+        _, eco_val, eco_ok = desconto_loja(preco_atual, preco_ant)
+        eco_txt = f" (economia de R$ {numero_br(eco_val)})" if eco_ok else ""
         linhas.append(f"{idx}. {nome} — R$ {preco_atual:.2f}{eco_txt} [{loja_tag}{selo}]")
 
     linhas.extend([
@@ -613,7 +603,7 @@ def formatar_legenda_carrossel_ig(ofertas):
         "🔗 Links oficiais no Link na Bio (@gamestore.afiliado)",
         "📢 Alertas em tempo real às 10h, 15h e 20h no Telegram: @promosgeektech",
         "",
-        "#Radar180D #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
+        "#RadarDePrecos #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
     ])
     return "\n".join(linhas)
 

@@ -119,7 +119,7 @@ class TestVitrineGenerator(unittest.TestCase):
         self.assertIn("matt_tool=61727000", o2["url_afiliado"])
         self.assertIn("matt_word=rafaelmelo825", o2["url_afiliado"])
         self.assertEqual(o2["loja_slug"], "mercadolivre")
-        self.assertTrue(o2["economia_relevante"])
+        self.assertFalse(o2["economia_relevante"])  # há mediana, sem preço antigo da loja
 
         # Posição 3: iPhone 0,73% -> economia_relevante MUST be False e preco_referencia zerado
         o3 = ofertas[2]
@@ -147,12 +147,14 @@ class TestVitrineGenerator(unittest.TestCase):
         ]
         catalogo = [
             {
+                **oportunidades[1],
                 "sku": "SKU_A",
                 "url_afiliado": "https://www.magazinevoce.com.br/magazinedealz/p/a/",
                 "imagem_url": "https://a-static.mlcdn.com.br/a.jpg",
                 "preco_antigo": 333.33,
             },
             {
+                **oportunidades[0],
                 "sku": "SKU_B",
                 "url_afiliado": "https://www.magazinevoce.com.br/magazinedealz/p/b/",
                 "imagem_url": "https://a-static.mlcdn.com.br/b.jpg",
@@ -220,11 +222,13 @@ class TestVitrineGenerator(unittest.TestCase):
         ]
         catalogo = [
             {
+                **oportunidades[0],
                 "sku": "GENERIC_1",
                 "imagem_url": "https://http2.mlstatic.com/D_NQ_NP_VALIDO.webp",
                 "preco_antigo": 269.90,
                 "categoria": "Periféricos",
-            }
+            },
+            {**oportunidades[1], "sku": "GENERIC_2"},
         ]
 
         payload = vitrine_generator.gerar_vitrine_ofertas_json(

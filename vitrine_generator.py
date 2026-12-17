@@ -14,6 +14,9 @@ import re
 import unicodedata
 from urllib import parse as urllib_parse
 
+from catalogo_ofertas import indexar_candidatas, montar_oportunidades
+from precos import desconto_loja, numero_br
+
 TZ_BRT = timezone(timedelta(hours=-3))
 DEFAULT_VITRINE_PATH = os.path.join("docs", "ofertas.json")
 AMAZON_TAG_PADRAO = "rdsmelobsb-20"
@@ -120,57 +123,6 @@ def _garantir_url_afiliado(url_raw, loja_slug):
     return url
 
 
-def _calcular_economia_relevante(preco_atual, preco_antigo, preco_medio_historico, percentual_desconto, queda_real_percent):
-    """
-    Aplica a regra factual de economia relevante (>= 5% e >= R$ 15, ou >= 10% em itens baratos).
-    Retorna `(economia_relevante, preco_referencia, economia_reais, desconto_exibicao)`.
-    """
-    atual = max(0.0, _safe_float(preco_atual, 0.0))
-    ant = max(0.0, _safe_float(preco_antigo, 0.0))
-    med = max(0.0, _safe_float(preco_medio_historico, 0.0))
-    desc_vit = max(0.0, _safe_float(percentual_desconto, 0.0))
-    queda = max(0.0, _safe_float(queda_real_percent, 0.0))
-
-    ref = ant if ant > atual else (med if med > atual else 0.0)
-    eco_reais = round(ref - atual, 2) if (atual > 0.0 and ref > atual) else 0.0
-    pct_ref = round((eco_reais / ref) * 100.0, 2) if (ref > 0.0 and eco_reais > 0.0) else 0.0
-    desc_efetivo = max(desc_vit, queda, pct_ref)
-
-    eco_ok = (pct_ref >= 5.0) and (eco_reais >= 15.0 or pct_ref >= 10.0)
-    desc_exibicao = int(round(desc_efetivo)) if desc_efetivo >= 5.0 else 0
-
-    if not eco_ok:
-        return False, 0.0, 0.0, desc_exibicao
-    return True, round(ref, 2), eco_reais, desc_exibicao
-
-
-def _converter_catalogo_para_mapas(df_todos_produtos):
-    mapa_sku, mapa_url, mapa_nome = {}, {}, {}
-    if df_todos_produtos is None:
-        return mapa_sku, mapa_url, mapa_nome
-
-    if hasattr(df_todos_produtos, "to_dict"):
-        if getattr(df_todos_produtos, "empty", False):
-            return mapa_sku, mapa_url, mapa_nome
-        linhas = df_todos_produtos.to_dict(orient="records")
-    elif isinstance(df_todos_produtos, list):
-        linhas = [r for r in df_todos_produtos if isinstance(r, dict)]
-    else:
-        return mapa_sku, mapa_url, mapa_nome
-
-    for row in linhas:
-        sku = str(row.get("sku", "") or "").strip()
-        url_af = str(row.get("url_afiliado", "") or "").strip()
-        nome_norm = str(row.get("nome_produto", "") or "").strip().lower()[:40]
-        if sku:
-            mapa_sku[sku] = row
-        if url_af:
-            mapa_url[url_af] = row
-        if nome_norm:
-            mapa_nome[nome_norm] = row
-    return mapa_sku, mapa_url, mapa_nome
-
-
 def _inferir_rodada_brt(dt_brt):
     hora = dt_brt.hour
     if hora < 13:
@@ -213,10 +165,10 @@ def gerar_vitrine_ofertas_json(
     elif isinstance(oportunidades_dict, list):
         bruto_ops = list(oportunidades_dict)
 
+    if df_todos_produtos is not None:
+        bruto_ops = montar_oportunidades(bruto_ops, indexar_candidatas(df_todos_produtos))
     if callable(scorer_fn) and bruto_ops:
         bruto_ops = sorted(bruto_ops, key=scorer_fn, reverse=True)
-
-    mapa_sku, mapa_url, mapa_nome = _converter_catalogo_para_mapas(df_todos_produtos)
 
     ofertas_finais = []
     skus_vistos = set()
@@ -227,26 +179,14 @@ def gerar_vitrine_ofertas_json(
         if not isinstance(op, dict):
             continue
         sku = str(_primeiro_valido(op.get("sku_selecionado"), op.get("sku")) or "").strip()
-        url_raw = str(_primeiro_valido(op.get("url_afiliado")) or "").strip()
         nome_raw = str(_primeiro_valido(op.get("nome_produto")) or "").strip()
-        extra = (
-            mapa_sku.get(sku)
-            or mapa_url.get(url_raw)
-            or mapa_nome.get(nome_raw.lower()[:40])
-            or {}
-        )
-
-        url_candidata = _primeiro_valido(url_raw, extra.get("url_afiliado")) or ""
-        loja_nome, loja_slug = _normalizar_loja(
-            _primeiro_valido(op.get("loja"), extra.get("loja")),
-            sku=sku,
-            url=url_candidata,
-        )
+        url_candidata = _primeiro_valido(op.get("url_afiliado")) or ""
+        loja_nome, loja_slug = _normalizar_loja(op.get("loja"), sku=sku, url=url_candidata)
         url_final = _garantir_url_afiliado(url_candidata, loja_slug)
         if not url_final:
             continue
 
-        preco_atual = round(_safe_float(_primeiro_valido(op.get("preco_atual"), extra.get("preco_atual")), 0.0), 2)
+        preco_atual = round(_safe_float(op.get("preco_atual"), 0.0), 2)
         if preco_atual <= 0.0:
             continue
 
@@ -260,34 +200,25 @@ def gerar_vitrine_ofertas_json(
         if chave_sku in skus_vistos or (chave_mod and chave_mod in modelos_vistos):
             continue
 
-        preco_antigo = _primeiro_valido(op.get("preco_antigo"), extra.get("preco_antigo"))
-        preco_medio = _primeiro_valido(op.get("preco_medio_historico"), extra.get("preco_medio_historico"))
-        desc_vit = _primeiro_valido(op.get("percentual_desconto"), extra.get("percentual_desconto"))
-        queda_real = _primeiro_valido(op.get("queda_real_percent"), extra.get("queda_real_percent"))
-        is_min_hist = bool(
-            op.get("menor_preco_historico")
-            if op.get("menor_preco_historico") is not None and not _is_missing(op.get("menor_preco_historico"))
-            else extra.get("menor_preco_historico", False)
-        )
+        preco_antigo = op.get("preco_antigo")
+        queda_real = op.get("queda_real_percent")
+        is_min_hist = op.get("menor_preco_historico") is True
 
-        eco_ok, preco_ref, eco_reais, desc_exib = _calcular_economia_relevante(
-            preco_atual=preco_atual,
-            preco_antigo=preco_antigo,
-            preco_medio_historico=preco_medio,
-            percentual_desconto=desc_vit,
-            queda_real_percent=queda_real,
-        )
+        desconto, economia, eco_ok = desconto_loja(preco_atual, preco_antigo)
+        preco_ref = round(float(preco_antigo), 2) if eco_ok else 0.0
+        eco_reais = economia if eco_ok else 0.0
+        desc_exib = desconto if desconto >= 5 else 0.0
 
-        img_url = _sanitizar_url_https(_primeiro_valido(op.get("imagem_url"), extra.get("imagem_url")) or "")
+        img_url = _sanitizar_url_https(op.get("imagem_url") or "")
         categoria = _limpar_texto_vitrine(
-            _primeiro_valido(op.get("categoria"), extra.get("categoria")) or "Tech & Gamer",
+            _primeiro_valido(op.get("categoria")) or "Tech & Gamer",
             limite=36,
         )
 
         if is_min_hist:
-            destaque = "Menor preço 180d"
+            destaque = "Menor preço registrado"
         elif desc_exib >= 5:
-            destaque = f"{desc_exib}% OFF"
+            destaque = f"{numero_br(desc_exib)}% OFF"
         else:
             destaque = "Oferta verificada"
 

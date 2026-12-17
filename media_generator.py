@@ -14,6 +14,7 @@ import unicodedata
 from io import BytesIO
 
 import threejs_scenes
+from precos import desconto_loja, numero_br
 
 try:
     from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
@@ -340,16 +341,7 @@ def economia_eh_relevante(preco_atual, ref_preco, min_pct=5.0, min_reais=15.0):
     ser anunciada como oferta (barra casos como R$ 45 em produto de R$ 6.266 = 0,73%).
     Retorna `(eh_relevante, economia_reais, economia_pct)`.
     """
-    try:
-        atual = float(preco_atual or 0.0)
-        ref = float(ref_preco or 0.0)
-    except (TypeError, ValueError):
-        return False, 0.0, 0.0
-    if atual <= 0.0 or ref <= atual:
-        return False, 0.0, 0.0
-    eco = round(ref - atual, 2)
-    pct = round((eco / ref) * 100.0, 2)
-    eh_relevante = (pct >= float(min_pct)) and (eco >= float(min_reais) or pct >= 10.0)
+    pct, eco, eh_relevante = desconto_loja(preco_atual, ref_preco, min_pct, min_reais)
     return eh_relevante, eco, pct
 
 
@@ -471,7 +463,7 @@ def escolher_variante_visual_rodada(agora=None, indice=0):
 
 
 def _resolver_tema_loja(oportunidade, variante=None):
-    """Resolve paleta multi-superfície (Vibrant Dark por loja, Emerald 180D ou Light Editorial) para Cards e Reels."""
+    """Resolve paleta multi-superfície (Vibrant Dark por loja, Emerald ou Light Editorial) para Cards e Reels."""
     url_af = str((oportunidade or {}).get("url_afiliado", "") or "").lower()
     sku = str((oportunidade or {}).get("sku_selecionado") or (oportunidade or {}).get("sku") or "").upper()
     loja_raw = str((oportunidade or {}).get("loja", "") or "").strip()
@@ -629,7 +621,7 @@ def gerar_card_vertical_9x16(
     Gera um criativo vertical 9:16 (1080x1920) com estética Impeccable Multi-Superfície:
       - Zona segura calibrada para UI do Facebook/Instagram Stories & Reels
       - Suporta variante 'dark' (gradiente cromático por loja + glow) e 'light' (Off-White Studio #F4F6FA)
-      - Cabeçalho GAMESTORE // RADAR + tag MENOR PREÇO 180D / OFERTA VERIFICADA
+      - Cabeçalho GAMESTORE // RADAR + tag MENOR PREÇO REGISTRADO / OFERTA VERIFICADA
       - Palco branco de estúdio com foto do produto + carimbo -XX% OFF e selo da loja integrados
       - Painel de preço com De/Por + tag ECONOMIZE R$ ...
       - Barra de CTA de alto contraste sem estouro de texto
@@ -645,7 +637,9 @@ def gerar_card_vertical_9x16(
     copy = oportunidade.get("copy_venda", {})
     titulo = (copy.get("titulo") or oportunidade.get("nome_produto") or "Super Oferta!").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia_f, eco_ok = desconto_loja(preco_atual, preco_antigo)
     tema_loja = _resolver_tema_loja(oportunidade, variante=variante)
     is_light = tema_loja["is_light"]
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
@@ -688,7 +682,7 @@ def gerar_card_vertical_9x16(
     draw.rounded_rectangle([pad_x, y_head + 10, pad_x + 14, y_head + 24], radius=3, fill=cor_price if is_light else cor_accent)
     draw.text((pad_x + 28, y_head), "GAMESTORE // RADAR", font=f_brand, fill=cor_text)
 
-    tag_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
+    tag_txt = "MENOR PREÇO REGISTRADO" if is_min_hist else "OFERTA VERIFICADA"
     tb = draw.textbbox((0, 0), tag_txt, font=f_tag)
     tw_tag = (tb[2] - tb[0]) + 36
     th_tag = 48
@@ -748,7 +742,7 @@ def gerar_card_vertical_9x16(
     # Carimbo de desconto integrado (canto superior direito do palco)
     if desconto >= 5:
         f_disc = _carregar_fonte(46, bold=True)
-        texto_disc = f"-{desconto:.0f}% OFF"
+        texto_disc = f"-{numero_br(desconto)}% OFF"
         db = draw.textbbox((0, 0), texto_disc, font=f_disc)
         dw = (db[2] - db[0]) + 46
         dh = 74
@@ -775,8 +769,7 @@ def gerar_card_vertical_9x16(
     )
 
     inner_px = pad_x + 34
-    eco_9x16_ok, economia_f, _ = economia_eh_relevante(preco_atual, preco_antigo)
-    if eco_9x16_ok:
+    if eco_ok:
         preco_antigo_f = float(preco_antigo)
         f_old = _carregar_fonte(36, bold=True)
         txt_old = f"DE R$ {preco_antigo_f:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -850,7 +843,7 @@ def _formatar_preco_falado(valor):
 
 
 def montar_roteiro_locucao_oferta(oportunidade, preco_antigo=None):
-    """Monta roteiro curto (~10-13s) para Reel com gancho de 2s, veracidade 180d e CTA universal (FB+IG+TG)."""
+    """Monta roteiro curto (~10-13s) para Reel com gancho de 2s, preço observado e CTA universal (FB+IG+TG)."""
     copy = oportunidade.get("copy_venda", {}) or {}
     nome_raw = (oportunidade.get("nome_produto") or copy.get("titulo") or "esse produto").strip()
     nome_limpo = re.sub(r"[^\w\sÀ-ÿ\-\+\.]", " ", nome_raw)
@@ -860,29 +853,22 @@ def montar_roteiro_locucao_oferta(oportunidade, preco_antigo=None):
         nome_limpo = cortado or nome_limpo[:42].strip()
 
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
-    media_hist = float(oportunidade.get("preco_medio_historico", 0.0) or 0.0)
-    ref_preco = (
-        float(preco_antigo)
-        if (preco_antigo and float(preco_antigo) > preco_atual)
-        else (media_hist if media_hist > preco_atual else 0.0)
-    )
-    eco_voz_ok, eco_voz_val, _ = economia_eh_relevante(preco_atual, ref_preco)
-    economia_reais = int(round(eco_voz_val)) if eco_voz_ok else 0
-
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia_f, eco_ok = desconto_loja(preco_atual, preco_antigo)
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
     if is_min_hist:
-        abertura = "Menor preço em 180 dias!"
-    elif eco_voz_ok and economia_reais >= 20:
-        abertura = f"Economize {economia_reais} reais agora!"
+        abertura = "Menor preço registrado!"
+    elif eco_ok and economia_f >= 20:
+        abertura = f"Economize {_formatar_preco_falado(economia_f)} agora!"
     elif desconto >= 15:
-        abertura = f"Queda de {int(round(desconto))} por cento!"
+        abertura = f"Desconto de {numero_br(desconto)} por cento!"
     else:
         abertura = "Achado verificado no radar!"
 
     partes = [abertura, f"{nome_limpo} por {_formatar_preco_falado(preco_atual)}!"]
-    if is_min_hist and eco_voz_ok and economia_reais >= 20:
-        partes.append(f"Economia de {economia_reais} reais!")
+    if is_min_hist and eco_ok and economia_f >= 20:
+        partes.append(f"Economia de {_formatar_preco_falado(economia_f)}!")
 
     partes.append("Link na bio ou no primeiro comentário. Alertas no Telegram promosgeektech.")
     return " ".join(partes)
@@ -1137,7 +1123,9 @@ def gerar_video_reel_hyperframes(
     titulo_html = html.escape(titulo_raw)
 
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia_f, eco_ok = desconto_loja(preco_atual, preco_antigo)
     tema_loja = _resolver_tema_loja(oportunidade, variante=variante)
     is_light = tema_loja["is_light"]
 
@@ -1174,9 +1162,8 @@ def gerar_video_reel_hyperframes(
     preco_novo_str = f"R$ {preco_atual:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     bloco_preco_antigo = ""
     bloco_economia = ""
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if eco_ok:
         preco_antigo_f = float(preco_antigo)
-        economia_f = preco_antigo_f - preco_atual
         preco_antigo_str = f"DE R$ {preco_antigo_f:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         economia_str = f"ECONOMIZE R$ {economia_f:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         bloco_preco_antigo = f"""
@@ -1187,7 +1174,7 @@ def gerar_video_reel_hyperframes(
         bloco_economia = f'<div id="savings-pill">{economia_str}</div>'
 
     badge_off_html = (
-        f'<div id="badge-off"><span class="off-num">-{desconto:.0f}%</span><span class="off-lbl">OFF</span></div>'
+        f'<div id="badge-off"><span class="off-num">-{numero_br(desconto)}%</span><span class="off-lbl">OFF</span></div>'
         if desconto >= 5
         else ""
     )
@@ -1211,7 +1198,7 @@ def gerar_video_reel_hyperframes(
         )
 
     is_min_hist = bool(oportunidade.get("menor_preco_historico"))
-    header_alert_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
+    header_alert_txt = "MENOR PREÇO REGISTRADO" if is_min_hist else "OFERTA VERIFICADA"
 
     threejs_bloco = None
     threejs_ativo = False
@@ -2261,7 +2248,7 @@ def gerar_card_oferta_4x5_light(
     """
     Gera slide 4:5 (1080x1350) em tema Light Editorial (#F4F6FA) para quebrar a parede dark
     no Grid do Instagram: foto ampla em palco branco, selo colorido da loja, preço em alto contraste
-    e badge factual 'MENOR PREÇO 180D' somente quando menor_preco_historico=True.
+    e badge factual 'MENOR PREÇO REGISTRADO' somente quando menor_preco_historico=True.
     """
     if not PILLOW_OK:
         return None
@@ -2275,8 +2262,9 @@ def gerar_card_oferta_4x5_light(
     copy = (oportunidade or {}).get("copy_venda", {}) or {}
     titulo = (copy.get("titulo") or (oportunidade or {}).get("nome_produto") or "Achado Tech & Gamer").strip()
     preco_atual = float((oportunidade or {}).get("preco_atual", 0.0) or 0.0)
-    desconto = float((oportunidade or {}).get("percentual_desconto", 0.0) or 0.0)
-    media_hist = float((oportunidade or {}).get("preco_medio_historico", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = (oportunidade or {}).get("preco_antigo")
+    desconto, eco, eco_card_ok = desconto_loja(preco_atual, preco_antigo)
 
     canvas = _desenhar_gradiente_vertical(w, h, tema["bg_top_rgb"], tema["bg_bot_rgb"])
     draw = ImageDraw.Draw(canvas)
@@ -2294,7 +2282,7 @@ def gerar_card_oferta_4x5_light(
     # Cabeçalho limpo com anti-colisão horizontal
     f_pill = _carregar_fonte(24, bold=True)
     y_top = 54
-    tag_txt = "MENOR PREÇO 180D" if is_min_hist else "OFERTA VERIFICADA"
+    tag_txt = "MENOR PREÇO REGISTRADO" if is_min_hist else "OFERTA VERIFICADA"
     tb = draw.textbbox((0, 0), tag_txt, font=f_pill)
     tw_tag = (tb[2] - tb[0]) + 34
     tx_tag = w - pad_x - tw_tag
@@ -2309,7 +2297,7 @@ def gerar_card_oferta_4x5_light(
         draw, tx_tag, y_top - 4, tw_tag, 46, tag_txt, tam_max=24, cor=tema["price_rgb"], bold=True, pad_x=14, tam_min=16
     )
 
-    brand_txt = f"RADAR 180D  •  ACHADO {indice:02d}/{total:02d}"
+    brand_txt = f"RADAR DE PREÇOS  •  ACHADO {indice:02d}/{total:02d}"
     max_brand_w = max(200, tx_tag - (pad_x + 26) - 20)
     f_brand, _, _ = _ajustar_fonte_para_largura(draw, brand_txt, tam_max=30, max_width=max_brand_w, bold=True, tam_min=20)
     draw.rounded_rectangle([pad_x, y_top + 6, pad_x + 14, y_top + 26], radius=4, fill=tema["price_rgb"])
@@ -2334,7 +2322,7 @@ def gerar_card_oferta_4x5_light(
     # Carimbo de desconto (canto superior direito)
     if desconto >= 5:
         f_disc = _carregar_fonte(42, bold=True)
-        txt_disc = f"-{desconto:.0f}% OFF"
+        txt_disc = f"-{numero_br(desconto)}% OFF"
         db = draw.textbbox((0, 0), txt_disc, font=f_disc)
         dw, dh = (db[2] - db[0]) + 42, 68
         dx, dy = box_x + box_w - dw - 24, box_y + 24
@@ -2365,14 +2353,9 @@ def gerar_card_oferta_4x5_light(
     draw.rounded_rectangle([pad_x, panel_y, pad_x + 12, panel_y + panel_h], radius=6, fill=tema["store_bg_rgb"])
 
     inner_px = pad_x + 40
-    ref_preco = float(preco_antigo or 0.0)
-    if ref_preco <= preco_atual and media_hist > preco_atual:
-        ref_preco = media_hist
-
-    eco_card_ok, eco, _ = economia_eh_relevante(preco_atual, ref_preco)
     if eco_card_ok:
         f_old = _carregar_fonte(34, bold=True)
-        txt_old = f"DE {_formatar_brl(ref_preco)}"
+        txt_old = f"DE {_formatar_brl(float(preco_antigo))}"
         ob = draw.textbbox((0, 0), txt_old, font=f_old)
         ow, oh = ob[2] - ob[0], ob[3] - ob[1]
         oy = panel_y + 30
@@ -2425,7 +2408,7 @@ def gerar_card_oferta_4x5_light(
 
 def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     """
-    Gera o Carrossel Light Editorial 4:5 (1080x1350) 'RADAR 180D • TOP 3 ACHADOS':
+    Gera o Carrossel Light Editorial 4:5 (1080x1350) 'RADAR DE PREÇOS • TOP 3 ACHADOS':
       - Slide 1: Capa clara com mosaico dos 3 produtos, badges de loja e maior economia
       - Slides 2..4: 1 slide detalhado Light Editorial por oferta
       - Slide 5: Fechamento CTA (Link na Bio + @promosgeektech + horários 10h/15h/20h)
@@ -2465,7 +2448,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     inner_w_capa = w - pad_x * 2
     # Selo superior
     f_pill = _carregar_fonte(26, bold=True)
-    pill_txt = f"RADAR 180D  •  ED. {data_label}"
+    pill_txt = f"RADAR DE PREÇOS  •  ED. {data_label}"
     pb = draw.textbbox((0, 0), pill_txt, font=f_pill)
     pw = (pb[2] - pb[0]) + 46
     draw.rounded_rectangle([pad_x, 66, pad_x + pw, 122], radius=14, fill=(11, 14, 20))
@@ -2482,7 +2465,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     f_h1 = _carregar_fonte(82, bold=True)
     draw.text((pad_x, 156), "TOP 3 ACHADOS", font=f_h1, fill=(11, 14, 20))
     draw.text((pad_x, 246), "GAMER & TECH", font=f_h1, fill=(0, 82, 204))
-    lead_txt = "Conferidos contra 180 dias de preço — zero metade do dobro."
+    lead_txt = "Comparação com o histórico disponível no radar."
     f_lead, _, _ = _ajustar_fonte_para_largura(draw, lead_txt, tam_max=32, max_width=inner_w_capa, bold=False, tam_min=20)
     draw.text((pad_x, 348), lead_txt, font=f_lead, fill=(71, 85, 105))
 
@@ -2497,10 +2480,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
         op, img_b, preco_ant = item[0], item[1], item[2]
         tema_i = _resolver_tema_loja(op, variante="light")
         preco_a = float(op.get("preco_atual", 0.0) or 0.0)
-        ref_p = float(preco_ant or 0.0)
-        if ref_p <= preco_a:
-            ref_p = float(op.get("preco_medio_historico") or 0.0)
-        eco_capa_ok, eco_capa_val, _ = economia_eh_relevante(preco_a, ref_p)
+        eco_capa_ok, eco_capa_val, _ = economia_eh_relevante(preco_a, preco_ant)
         if eco_capa_ok:
             maior_eco = max(maior_eco, eco_capa_val)
 
@@ -2579,7 +2559,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     d_end.rectangle([0, 0, w, 16], fill=(217, 255, 0))
 
     f_e_tag = _carregar_fonte(28, bold=True)
-    _centralizar_texto(d_end, 160, "GAMESTORE  //  RADAR 180D", f_e_tag, (56, 189, 248), largura=w)
+    _centralizar_texto(d_end, 160, "GAMESTORE  //  RADAR DE PREÇOS", f_e_tag, (56, 189, 248), largura=w)
     f_e_h1 = _carregar_fonte(76, bold=True)
     _centralizar_texto(d_end, 250, "QUER OS LINKS", f_e_h1, (255, 255, 255), largura=w)
     _centralizar_texto(d_end, 340, "ANTES DE ACABAR?", f_e_h1, (217, 255, 0), largura=w)
@@ -2588,7 +2568,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
     beneficios = [
         ("1. LINKS OFICIAIS", "No 1º comentário (Facebook) ou no Link na Bio em @gamestore.afiliado."),
         ("2. TELEGRAM VIP", "Entre grátis em @promosgeektech: Top 10 achados às 10h, 15h e 20h BRT."),
-        ("3. ZERO METADE DO DOBRO", "Todo item é comparado com a mediana dos últimos 180 dias antes de sair."),
+        ("3. ZERO METADE DO DOBRO", "O radar compara o preço com a mediana dos dias anteriores disponíveis."),
     ]
     yb = 500
     f_bt = _carregar_fonte(34, bold=True)
@@ -2626,7 +2606,7 @@ def gerar_carrossel_radar_dia(itens_ofertas, data_label=None, output_dir=None):
 def gerar_capas_destaques_perfil(output_dir=None):
     """
     Gera 4 capas 9:16 (1080x1920) com ícone geométrico centralizado no círculo de destaque
-    do perfil do Instagram: Radar 180D, Telegram VIP, Lojas Oficiais e Horários.
+    do perfil do Instagram: Radar de Preços, Telegram VIP, Lojas Oficiais e Horários.
     """
     if not PILLOW_OK:
         return []
@@ -2634,7 +2614,7 @@ def gerar_capas_destaques_perfil(output_dir=None):
     os.makedirs(alvo_dir, exist_ok=True)
 
     especs = [
-        ("destaque_01_radar_180d.jpg", "RADAR", "180D", (7, 31, 24), (15, 68, 52), (217, 255, 0)),
+        ("destaque_01_radar_180d.jpg", "RADAR", "PREÇOS", (7, 31, 24), (15, 68, 52), (217, 255, 0)),
         ("destaque_02_telegram_vip.jpg", "TELEGRAM", "VIP", (7, 33, 76), (14, 65, 138), (56, 189, 248)),
         ("destaque_03_lojas_oficiais.jpg", "LOJAS", "OFICIAIS", (30, 22, 18), (64, 38, 18), (255, 153, 0)),
         ("destaque_04_horarios.jpg", "10H • 15H", "20H BRT", (14, 26, 56), (28, 48, 98), (255, 230, 0)),

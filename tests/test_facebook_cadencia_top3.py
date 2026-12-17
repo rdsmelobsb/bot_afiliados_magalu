@@ -63,7 +63,7 @@ class TestFacebookCadenciaTop3(unittest.TestCase):
         self.assertNotIn("http://", legenda.lower())
         self.assertNotIn("https://", legenda.lower())
         self.assertIn("1º comentário", legenda)
-        self.assertIn("Mínima 180D", legenda)
+        self.assertIn("Mínima observada", legenda)
 
         comentario = magalu_scrapper.formatar_comentario_links_top3_facebook(self.ofertas)
         self.assertIn("1️⃣", comentario)

@@ -62,6 +62,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
                 "nome_produto": "Headset Pro",
                 "categoria": "Games",
                 "preco_atual": 240.00,  # estritamente menor que min_180d (300)
+                "preco_antigo": 300.00,
                 "percentual_desconto": 20.0,
                 "lucro_estimado_reais": 15.0,
             },
@@ -71,6 +72,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
                 "nome_produto": "Headset Igual",
                 "categoria": "Games",
                 "preco_atual": 300.00,  # igual ao min_180d -> nao dispara selo
+                "preco_antigo": 375.00,
                 "percentual_desconto": 20.0,
                 "lucro_estimado_reais": 15.0,
             },
@@ -148,7 +150,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row_hoje["preco_min_dia"], 250.0)
 
-        # 2ª rodada no mesmo dia (ex: 15h BRT) a R$ 240: ainda exclui '2026-11-25' da comparação
+        # 2ª rodada no mesmo dia (ex: 15h BRT) a R$ 240: abaixo também da mínima de hoje
         r2 = magalu_scrapper.enriquecer_e_atualizar_historico_precos(
             [{"sku": "ML_ORDEM", "loja": "Mercado Livre", "preco_atual": 240.0, "nome_produto": "SSD"}],
             conn=self.conn,
@@ -162,7 +164,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         self.assertEqual(row_hoje_2["preco_min_dia"], 240.0)
         self.assertEqual(row_hoje_2["preco_ultimo"], 240.0)
 
-    def test_anti_repeticao_72h_fallback_e_persistencia_sqlite(self):
+    def test_anti_repeticao_72h_estoque_pequeno_e_persistencia_sqlite(self):
         # Grava 10 SKUs postados recentemente no SQLite
         skus_postados = [f"ML_ITEM_{i}" for i in range(10)]
         catalogo_30 = [
@@ -179,9 +181,9 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         ativos = magalu_scrapper.carregar_historico_postados(horas_validade=72, conn=self.conn)
         self.assertEqual(len(ativos), 10)
 
-        # Com 30 produtos e 10 bloqueados -> sobram 20 (< 25) -> fallback mantém todos os 30
+        # A trava vale também quando sobram menos de 25 produtos.
         filtrado_30 = magalu_scrapper.aplicar_filtro_anti_repeticao_72h(catalogo_30, ativos, minimo_ineditos=25)
-        self.assertEqual(len(filtrado_30), 30)
+        self.assertEqual(len(filtrado_30), 20)
 
         # Com 40 produtos e 10 bloqueados -> sobram 30 (>= 25) -> filtra para 30 inéditos
         catalogo_40 = [

@@ -36,6 +36,9 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 import storage_db
+from catalogo_ofertas import indexar_candidatas, montar_oportunidades
+from precos import desconto_loja, numero_br
+from facebook_delivery import publicar_comentario, resolver_pagina
 
 try:
     from PIL import Image
@@ -115,51 +118,37 @@ Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame
 * `seller_id`: Identificador do vendedor ('magazineluiza' para 1P direto, nome da loja parceira para 3P, ou 'Mercado Livre Full').
 * `comissao_percent`: O percentual de comissão do afiliado (ex: 5.0 para 5%).
 * `lucro_estimado_reais`: O valor líquido estimado em R$ de comissão por venda (preco_atual * comissao_percent / 100).
-* `menor_preco_historico`: Booleano (`true` ou `false`) indicando se o preço atual bateu a mínima real de 180 dias após warm-up mínimo de 5 dias.
-* `queda_real_percent`: Queda percentual real em relação à mediana de 180 dias.
-* `preco_medio_historico`: Preço mediano de referência nos últimos 180 dias (em R$).
+* `menor_preco_historico`: Booleano (`true` ou `false`) indicando se o preço atual bateu a mínima observada após warm-up mínimo de 5 dias.
+* `queda_real_percent`: Queda percentual real em relação à mediana observada.
+* `preco_medio_historico`: Preço mediano de referência no histórico disponível (em R$).
 
 **4. PROCESSO DE DECISÃO ESTRATÉGICA (THOUGHT_PROCESS):**
 Seu objetivo é identificar EXATAMENTE a quantidade e distribuição de lojas pedida na instrução do usuário (padrão: 15 Mercado Livre + 5 Magalu, ou cota proporcional quando uma loja tiver menos candidatos inéditos disponíveis). Nunca trave tentando achar itens inexistentes de uma loja se o usuário informou cota ajustada.
 
 Dentro de cada loja, priorize com base nesta hierarquia de decisão:
-* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana de 180d e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 1.500 que não tenham pelo menos 8% de queda/desconto real, salvo se faltar catálogo na loja.
+* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana observada e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 1.500 que não tenham pelo menos 8% de queda/desconto real, salvo se faltar catálogo na loja.
 * **Filtro 2: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 (ponto doce de compra por impulso) ou eletrônicos de alta demanda com desconto real.
 * **Filtro 3: Lucro Líquido Ponderado por Conversão (Peso 20%)**: Valorize `lucro_estimado_reais` SOMENTE como desempate entre ofertas que tenham desconto/queda real comprovada (nunca deixe comissão alta em item sem desconto vencer um achado de 20%–50% OFF).
 * **Filtro 4: Variedade Real (Anti-Duplicata)**: Nunca escolha 2 ou 3 variações quase idênticas do mesmo modelo (ex: mesmo PC gamer ou mesmo notebook variando só cor/RAM) na mesma rodada.
 
 **5. DIRETRIZ DE SAÍDA (OUTPUT):**
-Sua resposta deve ser um JSON ESTRITO e COMPACTO. O JSON deve conter a chave principal `"oportunidades"` com a quantidade exata solicitada no prompt do usuário, intercalando as lojas disponíveis. Não inclua `url_afiliado` nem `imagem_url` no JSON (nosso backend injeta os links de rastreio pelo `sku_selecionado`), mantendo textos enxutos para não estourar o limite de tokens.
+Responda em JSON compacto. Intercale as lojas e envie apenas o SKU selecionado e a copy de cada oferta.
+Use o SKU exato da lista. Escreva em português brasileiro para quem joga ou monta o próprio setup.
+Descreva um uso prático apoiado no nome do produto. Evite especificações inventadas e frases prontas como "eleve seu nível" e "Não é apenas X, é Y".
+**REGRA DE VERACIDADE DO RADAR** O sistema acrescenta os dados comerciais e históricos.
+O título vem do catálogo. Envie apenas corpo e CTA em copy_venda. Omita preços, descontos, mínimas, condições comerciais, links e números que não façam parte do modelo.
 
-**Cumpra este formato EXATAMENTE:**
 {
   "oportunidades": [
     {
       "sku_selecionado": "SKU_DO_PRODUTO_1",
-      "nome_produto": "Nome do Produto 1",
-      "loja": "Mercado Livre",
-      "preco_atual": 49.90,
-      "percentual_desconto": 30,
-      "comissao_percent": 5.0,
-      "lucro_estimado_reais": 2.50,
-      "razao_selecao": "Justificativa breve (max 12 palavras).",
       "copy_venda": {
-        "titulo": "Título Direto de Benefício (Max 50 caracteres)",
-        "corpo": "1-2 frases curtas: ganho real no setup/uso + economia concreta em R$ ou %.",
-        "cta": "Call to Action direto (Ex: 'Economize R$ 120 garantindo agora!')"
+        "corpo": "Chame os amigos para jogar no sofá.",
+        "cta": "Confira na loja!"
       }
     }
   ]
 }
-
-**6. PRINCÍPIOS DE COPYWRITING (MARKETINGSKILLS: COPYWRITING + COPY-EDITING + PSYCHOLOGY):**
-A copy **NÃO** é robótica nem descritiva; ela fala de **gamer/entusiasta para gamer/entusiasta** em PT-BR natural:
-* **Jobs to Be Done & "So What?":** Mostre o que o leitor ganha na prática (rodar liso, acabar com gargalo, montar setup sem estourar o orçamento, economizar R$ X reais de verdade).
-* **Ancoragem Real de Valor:** SOMENTE quando o desconto ou queda real for **≥ 5%** (e relevante frente ao preço do produto), cite a economia concreta (ex.: *"R$ 240 abaixo do valor normal"* ou *"18% abaixo da mediana dos últimos 6 meses"*). NUNCA destaque no título, corpo ou CTA economias triviais abaixo de 5% (ex.: *"R$ 45 abaixo da média"* num item de R$ 6.000), nem invente especificações ou preços.
-* **BANIR AI-TELLS (PROIBIDO):**
-  - NUNCA use frases prontas de IA: *"Não é apenas X, é Y"*, *"Sem X, sem Y, sem Z"*, *"eleve seu nível"*, *"revolucione"*, *"experiência incomparável"*, *"não perca essa oportunidade incrível"*, *"Pensando em..."*, *"Este produto é..."*.
-  - Corte adjetivos vazios (*"incrível"*, *"imperdível"*, *"definitivo"*) e troque por fato concreto.
-* **REGRA DE VERACIDADE DO RADAR (OBRIGATÓRIA):** É estritamente proibido mencionar "mínima histórica", "menor preço registrado", "menor preço", "em mínima" ou "recorde de preço" no título, corpo ou CTA de qualquer produto cujo campo `menor_preco_historico` seja `false` (ou ausente). Só use essa alegação quando `menor_preco_historico` for explicitamente `true`.
 """
 
 # --- 3. Funções de Scraping e Processamento ---
@@ -778,7 +767,15 @@ def _montar_item_ml_normalizado(
     comissao = calcular_comissao_mercadolivre(categoria_padrao, nome_limpo)
     lucro = round(preco_atual * (comissao / 100), 2)
     sku_match = re.search(r"(MLB-?\d+)", str(raw_url or ""), re.I)
-    sku = f"ML_{sku_match.group(1).upper()}" if sku_match else f"ML_{idx}_{abs(hash(nome_limpo)) % 1000000}"
+    if sku_match:
+        sku = f"ML_{sku_match.group(1).upper()}"
+    else:
+        # Links curtos não têm MLB. Posição na vitrine e parâmetros de campanha variam.
+        destino = urlparse(url_afiliado)
+        if not destino.path.strip("/"):
+            return None
+        identidade = f"{destino.hostname}{destino.path}"
+        sku = "ML_URL_" + storage_db.gerar_url_hash(identidade)[:24]
 
     item = {
         "sku": sku,
@@ -1470,7 +1467,7 @@ def _recuperar_objetos_json_parciais(texto):
         try:
             obj, end = decoder.raw_decode(texto, pos)
             if isinstance(obj, dict) and (
-                obj.get("sku_selecionado") or obj.get("nome_produto")
+                obj.get("sku_selecionado") or obj.get("sku") or obj.get("nome_produto")
             ):
                 recuperados.append(obj)
                 idx = end
@@ -1509,7 +1506,7 @@ def _extrair_lista_oportunidades_de_estrutura(parsed):
     return [
         op for op in candidatos
         if isinstance(op, dict) and (
-            op.get("nome_produto") or op.get("sku_selecionado") or op.get("url_afiliado")
+            op.get("nome_produto") or op.get("sku_selecionado") or op.get("sku") or op.get("url_afiliado")
         )
     ]
 
@@ -1574,7 +1571,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
     Gera seleção determinística (respeitando cotas e diversidade de modelos) a partir das candidatas
     caso o Gemini falhe, retorne JSON truncado ou lista vazia — evita perda silenciosa dos canais.
     """
-    itens = _converter_candidatas_para_lista(candidatas)
+    itens = list(indexar_candidatas(candidatas).values())
     if not itens:
         return []
 
@@ -1642,33 +1639,25 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
     for row in intercalados[:total_alvo]:
         nome = str(row.get("nome_produto") or "Oferta Selecionada").strip()
         preco = float(row.get("preco_atual", 0.0) or 0.0)
-        preco_ant = float(row.get("preco_antigo", preco) or preco)
-        desc = float(row.get("percentual_desconto", 0.0) or 0.0)
+        preco_ant = row.get("preco_antigo")
+        desc, economia, eco_ok = desconto_loja(preco, preco_ant)
         loja = str(row.get("loja") or storage_db.inferir_loja_por_sku(row.get("sku", ""))).strip()
         is_min = bool(row.get("menor_preco_historico", False))
         queda = float(row.get("queda_real_percent", 0.0) or 0.0)
-        med_hist = float(row.get("preco_medio_historico", 0.0) or 0.0)
-        _, economia, eco_ok = calcular_desconto_efetivo(
-            preco_atual=preco,
-            preco_antigo=preco_ant,
-            preco_medio_historico=med_hist,
-            percentual_desconto=desc,
-            queda_real_percent=queda,
-        )
 
         titulo = (nome[:47] + "...") if len(nome) > 50 else nome
         if is_min:
-            corpo = f"Bateu o menor preço em 180 dias ({queda:.0f}% abaixo da mediana recente) — queda real comprovada."
+            corpo = f"Menor preço registrado pelo radar em {loja}."
         elif eco_ok and economia >= 30 and desc >= 10:
-            corpo = f"Corte real de R$ {economia:,.0f} frente ao valor anterior ({desc:.0f}% OFF) nesta janela em {loja}.".replace(",", ".")
+            corpo = f"Economize R$ {numero_br(economia)} em relação ao preço anterior de {loja} ({numero_br(desc)}% OFF)."
         elif queda >= 5:
-            corpo = f"Está {queda:.0f}% abaixo da mediana dos últimos 6 meses em {loja}, saindo por R$ {preco:.2f}."
+            corpo = f"Está {numero_br(queda)}% abaixo da mediana observada em {loja}, saindo por R$ {preco:.2f}."
         else:
             corpo = f"Condição competitiva no radar em {loja} por R$ {preco:.2f} para upgrade direto no setup."
         cta = (
-            f"Economize R$ {economia:,.0f} garantindo agora!".replace(",", ".")
+            f"Economize R$ {numero_br(economia)} garantindo agora!"
             if (eco_ok and economia >= 20)
-            else (f"Garanta com {desc:.0f}% OFF enquanto dura!" if desc >= 5 else "Confira o preço antes do reajuste!")
+            else (f"Garanta com {numero_br(desc)}% OFF enquanto dura!" if desc >= 5 else "Confira o preço antes do reajuste!")
         )
 
         resultado.append({
@@ -1677,7 +1666,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
             "loja": loja,
             "categoria": row.get("categoria", "Geral"),
             "preco_atual": preco,
-            "preco_antigo": float(row.get("preco_antigo", preco) or preco),
+            "preco_antigo": float(preco_ant) if economia else None,
             "percentual_desconto": desc,
             "comissao_percent": row.get("comissao_percent"),
             "lucro_estimado_reais": row.get("lucro_estimado_reais"),
@@ -1744,25 +1733,15 @@ def parsear_resposta_gemini(raw_text, candidatas_fallback=None, qtd_ml=15, qtd_m
                 f"válidas foram resgatadas do retorno (chars={len(raw_str)})."
             )
 
+    total_alvo = sum(cotas_alvo.values()) if cotas_alvo is not None else (int(qtd_ml) + int(qtd_magalu))
+    if candidatas_fallback is not None:
+        indice = indexar_candidatas(candidatas_fallback)
+        oportunidades = montar_oportunidades(oportunidades, indice)[:max(0, total_alvo)]
+
     if oportunidades:
-        total_alvo = sum(cotas_alvo.values()) if cotas_alvo is not None else (int(qtd_ml) + int(qtd_magalu))
-        if candidatas_fallback is not None and 0 < len(oportunidades) < total_alvo:
-            lista_cand = _converter_candidatas_para_lista(candidatas_fallback)
-            skus_usados = {
-                str(op.get("sku_selecionado", "") or "").strip()
-                for op in oportunidades
-                if op.get("sku_selecionado")
-            }
-            nomes_usados = {
-                str(op.get("nome_produto", "") or "").strip().lower()[:40]
-                for op in oportunidades
-                if op.get("nome_produto")
-            }
-            restantes = [
-                row for row in lista_cand
-                if str(row.get("sku", "") or "").strip() not in skus_usados
-                and str(row.get("nome_produto", "") or "").strip().lower()[:40] not in nomes_usados
-            ]
+        if candidatas_fallback is not None and len(oportunidades) < total_alvo:
+            skus_usados = {op["sku_selecionado"] for op in oportunidades}
+            restantes = [row for sku, row in indice.items() if sku not in skus_usados]
             faltam_total = total_alvo - len(oportunidades)
             if cotas_alvo is not None:
                 cotas_rest = {}
@@ -1826,7 +1805,8 @@ def formatar_oportunidades_html(oportunidades_dict):
         for i, op in enumerate(oportunidades_dict.get("oportunidades", [])):
             copy = op.get("copy_venda", {})
             preco_atual = float(op.get('preco_atual', 0.0) or 0.0)
-            desconto = float(op.get('percentual_desconto', 0.0) or 0.0)
+            desconto = desconto_loja(preco_atual, op.get("preco_antigo"))[0]
+            desconto_txt = f"{numero_br(desconto)}% OFF" if desconto else "N/A"
             comissao = op.get('comissao_percent')
             lucro = op.get('lucro_estimado_reais')
 
@@ -1842,7 +1822,7 @@ def formatar_oportunidades_html(oportunidades_dict):
                 <h3 style="color: #0086ff; margin-top: 0;">[{loja_nome}] Oportunidade {i+1}: {op.get('nome_produto', 'N/A')}</h3>
                 <p>
                     <strong>Preço:</strong> R$ {preco_atual:.2f} | 
-                    <strong>Desconto:</strong> <span style="color: #c00;">{desconto}% OFF</span> | 
+                    <strong>Desconto:</strong> <span style="color: #c00;">{desconto_txt}</span> |
                     <strong>Comissão Afiliado:</strong> <span style="color: #008000; font-weight: bold;">{comissao_str} (~{lucro_str}/venda)</span>
                 </p>
                 <div style="background-color: #fff; border: 1px dashed #ccc; padding: 12px; margin-top: 15px;">
@@ -2000,9 +1980,11 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     copy = oportunidade.get("copy_venda", {})
     titulo = copy.get("titulo") or oportunidade.get("nome_produto", "Super Oferta!")
     corpo = copy.get("corpo", "")
-    cta = copy.get("cta", "Garanta o seu com desconto!")
+    cta = copy.get("cta", "Confira na loja!")
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     url_afiliado = oportunidade.get("url_afiliado", "")
     ident_loja = _resolver_identidade_loja(oportunidade)
     badge = ident_loja["badge_tg"]
@@ -2013,7 +1995,7 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            selo_radar = f"📉 <b>MENOR PREÇO REGISTRADO!</b> (Média anterior: R$ {media_ant:.2f})\n"
+            selo_radar = f"📉 <b>MENOR PREÇO REGISTRADO!</b> (Mediana anterior: R$ {media_ant:.2f})\n"
         else:
             selo_radar = "📉 <b>MENOR PREÇO REGISTRADO!</b>\n"
 
@@ -2021,11 +2003,13 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
     if corpo:
         texto_caption += f"{corpo}\n\n"
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         texto_caption += f"❌ De: <s>R$ {float(preco_antigo):.2f}</s>\n"
 
     texto_caption += f"✅ <b>Por apenas: R$ {preco_atual:.2f}</b>\n"
-    texto_caption += f"📉 <b>Desconto: {desconto:.0f}% OFF</b>\n\n"
+    if desconto >= 5:
+        texto_caption += f"📉 <b>Desconto: {numero_br(desconto)}% OFF</b>\n"
+    texto_caption += "\n"
     texto_caption += f"⚡ <i>{cta}</i>"
 
     # Botão de Ação Inline (Leva direto pro seu link de afiliado)
@@ -2107,7 +2091,7 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
         return False
 
 
-def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_produtos=None, intervalo_segundos=3, max_posts=10):
+def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_produtos=None, intervalo_segundos=3, max_posts=10, registrar=None):
     """
     Seleciona as Top `max_posts` oportunidades (priorizando mínima histórica e maior queda real)
     e dispara no canal do Telegram, retornando a lista de SKUs publicados para o histórico de 72h.
@@ -2177,6 +2161,8 @@ def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_pro
             sucessos += 1
             if sku_real:
                 skus_postados.append(sku_real)
+                if registrar:
+                    registrar({**op, "sku_selecionado": sku_real}, "telegram")
 
         if i < len(oportunidades_selecionadas) - 1:
             time.sleep(intervalo_segundos)
@@ -2198,7 +2184,9 @@ def formatar_texto_tweet(oportunidade, preco_antigo=None):
     titulo = (titulo_raw[:85] + "...") if len(titulo_raw) > 88 else titulo_raw
 
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     loja = oportunidade.get("loja") or ("Mercado Livre" if "mercadolivre" in url_afiliado.lower() else "Magalu")
     badge = "🟡 [MERCADO LIVRE]" if "mercado" in loja.lower() else "🔵 [MAGALU]"
@@ -2207,14 +2195,14 @@ def formatar_texto_tweet(oportunidade, preco_antigo=None):
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Mediana anterior: R$ {media_ant:.2f})")
         else:
             linhas.append("📉 MENOR PREÇO REGISTRADO!")
     linhas.extend([f"🔥 {titulo}", ""])
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por: R$ {preco_atual:.2f}")
 
@@ -2233,7 +2221,7 @@ def _env_bool_flag(nome, default=False):
     return str(val).strip().lower() in ("1", "true", "sim", "yes", "on")
 
 
-def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, intervalo_segundos=8):
+def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, intervalo_segundos=8, registrar=None):
     """
     Publica as melhores ofertas da rodada no X (Twitter) em MODO ECONÔMICO:
     foto JPEG + oferta sem URLs no texto (~US$ 0,015/post no Pay-Per-Use).
@@ -2336,7 +2324,12 @@ def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, 
                     logging.warning(f"Falha no upload de imagem para o X (postando sem foto): {media_err}")
 
         try:
-            client_v2.create_tweet(text=texto_tweet, media_ids=media_ids)
+            resposta = client_v2.create_tweet(text=texto_tweet, media_ids=media_ids)
+            if not (resposta.data or {}).get("id"):
+                logging.warning("X não confirmou o ID da publicação.")
+                continue
+            if registrar:
+                registrar(op, "x.feed")
             sucessos += 1
             logging.info(f"Tweet {sucessos}/{len(selecionadas)} publicado no X com sucesso!")
         except tweepy.TooManyRequests:
@@ -2365,14 +2358,16 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
     corpo = (copy.get("corpo") or "").strip()
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     badge = _resolver_identidade_loja(oportunidade)["badge_fb"]
 
     linhas = [f"{badge}"]
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Mediana anterior: R$ {media_ant:.2f})")
         else:
             linhas.append("📉 MENOR PREÇO REGISTRADO!")
     linhas.extend([f"🔥 {titulo}", ""])
@@ -2380,10 +2375,10 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
         linhas.append(corpo[:140])
         linhas.append("")
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por: R$ {preco_atual:.2f}")
 
@@ -2395,7 +2390,7 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
     return texto[:495]
 
 
-def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, intervalo_segundos=6):
+def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, intervalo_segundos=6, registrar=None):
     """
     Publica as melhores ofertas da rodada no Threads via API oficial da Meta (100% gratuita).
     Desativado por padrão (THREADS_ENABLED=false).
@@ -2543,7 +2538,9 @@ def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, in
                 },
                 timeout=15
             )
-            if pub_resp.status_code == 200:
+            if pub_resp.status_code == 200 and pub_resp.json().get("id"):
+                if registrar:
+                    registrar(op, "threads.feed")
                 sucessos += 1
                 tipo = "foto" if usou_imagem else "texto+link"
                 logging.info(f"Threads {sucessos}/{len(selecionadas)} publicado ({tipo}) com sucesso!")
@@ -2620,24 +2617,26 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     cta = (copy.get("cta") or "Aproveite antes que o preço suba!").strip()
     url_afiliado = (oportunidade.get("url_afiliado") or "").strip()
     preco_atual = float(oportunidade.get("preco_atual", 0.0) or 0.0)
-    desconto = float(oportunidade.get("percentual_desconto", 0.0) or 0.0)
+    if preco_antigo is None:
+        preco_antigo = oportunidade.get("preco_antigo")
+    desconto, economia, _ = desconto_loja(preco_atual, preco_antigo)
     badge = _resolver_identidade_loja(oportunidade)["badge_fb"]
 
     linhas = [f"{badge}"]
     if oportunidade.get("menor_preco_historico"):
         media_ant = float(oportunidade.get("preco_medio_historico") or 0.0)
         if media_ant > preco_atual:
-            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Média anterior: R$ {media_ant:.2f})")
+            linhas.append(f"📉 MENOR PREÇO REGISTRADO! (Mediana anterior: R$ {media_ant:.2f})")
         else:
             linhas.append("📉 MENOR PREÇO REGISTRADO!")
     linhas.extend([f"🔥 {titulo}", ""])
     if corpo:
         linhas.extend([corpo, ""])
 
-    if preco_antigo and float(preco_antigo) > preco_atual:
+    if economia:
         linhas.append(f"❌ De: R$ {float(preco_antigo):.2f}")
     if desconto >= 5:
-        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({desconto:.0f}% OFF!)")
+        linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f} ({numero_br(desconto)}% OFF!)")
     else:
         linhas.append(f"✅ Por apenas: R$ {preco_atual:.2f}")
 
@@ -2652,18 +2651,13 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     return "\n".join(linhas)
 
 
-def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts=1, intervalo_segundos=6):
+def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts=1, intervalo_segundos=6, registrar=None):
     """
     Publica as melhores ofertas na Página do Facebook via Meta Graph API (100% gratuito):
       1. Sobe foto JPEG real (via Pillow, funciona para ML e Magalu) com legenda limpa (SEM link).
       2. Publica o link de afiliado automaticamente no 1º comentário para maximizar alcance orgânico.
-    Descobre o PAGE_ID automaticamente via /me usando apenas FACEBOOK_PAGE_TOKEN.
+    Registra cada post criado e conta somente entregas com comentário confirmado.
     """
-    page_token = os.getenv("FACEBOOK_PAGE_TOKEN")
-    if not page_token:
-        logging.warning("Credencial FACEBOOK_PAGE_TOKEN ausente. Pulando publicação na Página do Facebook.")
-        return 0
-
     oportunidades = oportunidades_dict.get("oportunidades", [])
     if not oportunidades:
         logging.info("Nenhuma oportunidade para publicar no Facebook.")
@@ -2674,43 +2668,9 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
     except ValueError:
         max_posts = 1
 
-    # Descobre automaticamente o PAGE_ID e garante que estamos usando um Token de Página
-    # (Se o secret for um Token de Usuário com pages_show_list, troca automaticamente via /me/accounts)
-    page_id = os.getenv("FACEBOOK_PAGE_ID")
-    try:
-        acc_resp = requests.get(
-            "https://graph.facebook.com/v21.0/me/accounts",
-            params={"fields": "id,name,access_token", "access_token": page_token},
-            timeout=12
-        )
-        if acc_resp.status_code == 200:
-            paginas = acc_resp.json().get("data", [])
-            if paginas:
-                escolhida = next((p for p in paginas if page_id and str(p.get("id")) == str(page_id)), paginas[0])
-                page_id = escolhida.get("id")
-                if escolhida.get("access_token"):
-                    page_token = escolhida["access_token"]
-                logging.info(f"📘 Token de Usuário convertido automaticamente para a Página '{escolhida.get('name', 'desconhecida')}' (ID: {page_id})")
-    except Exception as e:
-        logging.warning(f"Aviso ao verificar /me/accounts do Facebook: {e}")
-
+    page_id, page_token = resolver_pagina()
     if not page_id:
-        try:
-            me_resp = requests.get(
-                "https://graph.facebook.com/v21.0/me",
-                params={"fields": "id,name", "access_token": page_token},
-                timeout=12
-            )
-            if me_resp.status_code == 200:
-                me_data = me_resp.json()
-                page_id = me_data.get("id")
-                logging.info(f"📘 Facebook autenticado na Página '{me_data.get('name', 'desconhecida')}' (ID: {page_id})")
-            else:
-                logging.error(f"Erro ao autenticar no Facebook (/me): {me_resp.status_code} - {me_resp.text}")
-                return 0
-        except Exception as e:
-            logging.error(f"Exceção ao consultar /me do Facebook: {e}")
-            return 0
+        return 0
 
     # Indexa imagem_url e preco_antigo do catálogo completo
     mapa_por_sku, mapa_por_url, mapa_por_nome = {}, {}, {}
@@ -2770,10 +2730,17 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
                     if resp_photo.status_code == 200:
                         data_p = resp_photo.json()
                         post_id = data_p.get("post_id") or data_p.get("id")
+                        if not post_id:
+                            logging.warning("Facebook: foto sem ID. Não será reenviada.")
+                            continue
+                    elif 400 <= resp_photo.status_code < 500:
+                        logging.warning("Facebook /photos rejeitou a foto (%s), tentando /feed.", resp_photo.status_code)
                     else:
-                        logging.warning(f"Facebook /photos falhou ({resp_photo.status_code}), tentando /feed: {resp_photo.text}")
-                except Exception as e:
-                    logging.warning(f"Erro ao subir foto no Facebook: {e}")
+                        logging.warning("Facebook /photos sem confirmação. A foto não será reenviada.")
+                        continue
+                except Exception:
+                    logging.warning("Erro ao subir foto no Facebook. A foto não será reenviada.")
+                    continue
 
         # Passo 1B (Fallback): Publica texto no /feed caso a foto falhe
         if not post_id:
@@ -2786,49 +2753,33 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
                     },
                     timeout=15
                 )
-                if resp_feed.status_code == 200:
-                    post_id = resp_feed.json().get("id")
-                else:
-                    logging.error(f"Erro ao publicar no /feed do Facebook ({resp_feed.status_code}): {resp_feed.text}")
-                    continue
-            except Exception as e:
-                logging.error(f"Exceção ao publicar no /feed do Facebook: {e}")
+                post_id = resp_feed.json().get("id") if resp_feed.status_code == 200 else None
+            except Exception:
+                logging.error("Erro ao publicar no /feed do Facebook.")
                 continue
 
-        sucessos += 1
-        logging.info(f"Facebook {sucessos}/{len(selecionadas)} publicado (post_id: {post_id})!")
-
-        # Passo 2: Publica o link direto de afiliado no 1º comentário (mantém alcance orgânico alto)
-        if post_id and url_op:
-            time.sleep(2)
-            try:
-                resp_comm = requests.post(
-                    f"https://graph.facebook.com/v21.0/{post_id}/comments",
-                    data={
-                        "message": f"🛒 Garanta a oferta aqui: {url_op}",
-                        "access_token": page_token,
-                    },
-                    timeout=12
-                )
-                if resp_comm.status_code == 200:
-                    logging.info(f"💬 1º comentário com link publicado no post {post_id}!")
-                else:
-                    logging.warning(f"Não foi possível comentar link no Facebook ({resp_comm.status_code}): {resp_comm.text}")
-            except Exception as e:
-                logging.warning(f"Exceção ao comentar link no Facebook: {e}")
+        if not post_id:
+            logging.warning("Facebook: publicação no /feed sem ID confirmado.")
+            continue
+        logging.info("Facebook: post criado (post_id=%s).", post_id)
+        if registrar:
+            registrar(op, "facebook.feed")
+        mensagem = f"🛒 Garanta a oferta aqui: {url_op}" if url_op else ""
+        if publicar_comentario(post_id, page_token, mensagem):
+            sucessos += 1
 
         if i < len(selecionadas) - 1:
             time.sleep(intervalo_segundos)
 
-    logging.info(f"📘 Finalizado no Facebook: {sucessos}/{len(selecionadas)} posts publicados!")
+    logging.info(f"📘 Finalizado no Facebook: {sucessos}/{len(selecionadas)} posts com link confirmado!")
     return sucessos
 
 
 def formatar_legenda_top3_facebook(ofertas):
     """Monta legenda limpa (SEM URLs) para o post multi-foto Top 3 Achados da noite no Facebook Gamestore."""
     linhas = [
-        "📊 RADAR 180D • TOP 3 ACHADOS DA NOITE",
-        "Preços conferidos contra a mediana dos últimos 180 dias — zero metade do dobro.",
+        "📊 RADAR DE PREÇOS • TOP 3 ACHADOS DA NOITE",
+        "O radar compara os preços com o histórico disponível.",
         "",
     ]
     for idx, item in enumerate(list(ofertas or [])[:3], start=1):
@@ -2846,14 +2797,9 @@ def formatar_legenda_top3_facebook(ofertas):
             loja_tag = "🟡 Mercado Livre"
         else:
             loja_tag = "🔵 Magalu"
-        selo = " • 📉 Mínima 180D" if (op or {}).get("menor_preco_historico") else ""
-        ref = float(preco_ant or 0.0)
-        if ref <= preco_atual:
-            ref = float((op or {}).get("preco_medio_historico") or 0.0)
-        eco_val = round(ref - preco_atual, 2) if (preco_atual > 0 and ref > preco_atual) else 0.0
-        eco_pct = round((eco_val / ref) * 100.0, 2) if (ref > 0 and eco_val > 0) else 0.0
-        eco_ok = (eco_pct >= 5.0) and (eco_val >= 15.0 or eco_pct >= 10.0)
-        eco_txt = f" (economia de R$ {eco_val:.0f})" if eco_ok else ""
+        selo = " • 📉 Mínima observada" if (op or {}).get("menor_preco_historico") else ""
+        _, eco_val, eco_ok = desconto_loja(preco_atual, preco_ant)
+        eco_txt = f" (economia de R$ {numero_br(eco_val)})" if eco_ok else ""
         linhas.append(f"{idx}. {nome} — R$ {preco_atual:.2f}{eco_txt} [{loja_tag}{selo}]")
 
     linhas.extend([
@@ -2861,7 +2807,7 @@ def formatar_legenda_top3_facebook(ofertas):
         "💬 Os 3 links oficiais com rastreamento estão no 1º comentário abaixo!",
         "📢 Alertas mais rápidos às 10h, 15h e 20h no Telegram: @promosgeektech",
         "",
-        "#Radar180D #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
+        "#RadarDePrecos #SetupGamer #HardwareBR #PromocaoGamer #OfertasTech #Gamestore",
     ])
     return "\n".join(linhas)
 
@@ -2899,19 +2845,22 @@ def publicar_top3_noite_facebook(
     ofertas_escolhidas,
     http_post=None,
     sleep_segundos=2,
+    registrar=None,
 ):
     """
     Publica o Top 3 Achados da Noite no Feed da Página do Facebook como post multi-foto
     (`published=false` em /photos -> `attached_media` em /feed) e posta os 3 links no 1º comentário.
+    Retorna o ID do álbum criado mesmo com comentário pendente para manter a trava diária.
     """
     if not page_id or not page_token or not slides_paths:
         return None
     post_fn = http_post or requests.post
     photo_ids = []
 
-    for slide_path in list(slides_paths):
+    for slide_path in slides_paths:
         if not slide_path or not os.path.exists(slide_path):
-            continue
+            logging.warning("Facebook Top 3: slide ausente. Abortando álbum.")
+            return None
         try:
             with open(slide_path, "rb") as f_sl:
                 img_bytes = f_sl.read()
@@ -2921,20 +2870,17 @@ def publicar_top3_noite_facebook(
                 files={"source": (os.path.basename(slide_path), img_bytes, "image/jpeg")},
                 timeout=20,
             )
-            if getattr(resp_ph, "status_code", 0) == 200:
-                pid = (resp_ph.json() or {}).get("id")
-                if pid:
-                    photo_ids.append(str(pid))
-            else:
-                logging.warning(
-                    f"📘 [FB Top 3] Falha ao subir slide {os.path.basename(slide_path)} "
-                    f"({getattr(resp_ph, 'status_code', 0)}): {getattr(resp_ph, 'text', '')[:200]}"
-                )
-        except Exception as err_ph:
-            logging.warning(f"📘 [FB Top 3] Exceção ao subir slide {slide_path}: {err_ph}")
+            pid = resp_ph.json().get("id") if resp_ph.status_code == 200 else None
+            if not pid:
+                logging.warning("Facebook Top 3: slide sem ID confirmado. Abortando álbum.")
+                return None
+            photo_ids.append(str(pid))
+        except Exception:
+            logging.warning("Facebook Top 3: falha no upload de slide. Abortando álbum.")
+            return None
 
     if len(photo_ids) < 2:
-        logging.warning(f"📘 [FB Top 3] Slides insuficientes no Facebook ({len(photo_ids)}). Abortando álbum.")
+        logging.warning("Facebook Top 3: slides insuficientes. Abortando álbum.")
         return None
 
     payload_feed = {
@@ -2951,54 +2897,35 @@ def publicar_top3_noite_facebook(
             data=payload_feed,
             timeout=25,
         )
-        if getattr(resp_feed, "status_code", 0) == 200:
-            post_id = (resp_feed.json() or {}).get("id")
-            logging.info(f"📘 [FB Top 3] Álbum Top 3 Achados publicado no Facebook (post_id: {post_id})!")
-        else:
-            logging.warning(
-                f"📘 [FB Top 3] Falha ao publicar /feed multi-foto ({getattr(resp_feed, 'status_code', 0)}): "
-                f"{getattr(resp_feed, 'text', '')[:240]}"
-            )
-            return None
-    except Exception as err_feed:
-        logging.warning(f"📘 [FB Top 3] Exceção ao publicar álbum no /feed: {err_feed}")
+        if resp_feed.status_code == 200:
+            post_id = resp_feed.json().get("id")
+    except Exception:
+        logging.warning("Facebook Top 3: erro ao publicar o álbum.")
         return None
 
+    if not post_id:
+        logging.warning("Facebook Top 3: álbum sem ID confirmado.")
+        return None
+    logging.info("Facebook Top 3: álbum criado (post_id=%s).", post_id)
+    if registrar:
+        for item in ofertas_escolhidas[:3]:
+            registrar(item[0] if isinstance(item, (tuple, list)) else item, "facebook.top3")
     comentario_links = formatar_comentario_links_top3_facebook(ofertas_escolhidas)
-    if post_id and comentario_links:
-        if sleep_segundos and sleep_segundos > 0:
-            time.sleep(sleep_segundos)
-        try:
-            resp_comm = post_fn(
-                f"https://graph.facebook.com/v21.0/{post_id}/comments",
-                data={"message": comentario_links, "access_token": page_token},
-                timeout=15,
-            )
-            if getattr(resp_comm, "status_code", 0) == 200:
-                logging.info(f"💬 [FB Top 3] 1º comentário com os 3 links publicado no post {post_id}!")
-            else:
-                logging.warning(
-                    f"📘 [FB Top 3] Falha ao comentar links ({getattr(resp_comm, 'status_code', 0)}): "
-                    f"{getattr(resp_comm, 'text', '')[:200]}"
-                )
-        except Exception as err_comm:
-            logging.warning(f"📘 [FB Top 3] Exceção ao comentar links do Top 3: {err_comm}")
-
+    publicar_comentario(post_id, page_token, comentario_links, espera=sleep_segundos, http_post=post_fn)
     return post_id
 
 
-def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, max_reels=1, max_stories=2):
+def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, max_reels=1, max_stories=2, registrar=None):
     """
     Gera criativos verticais 9:16 (1080x1920) com Pillow + ffmpeg e publica automaticamente
     como Facebook Reels (MP4 animado + link no 1º comentário) e Facebook Stories (card HD)
     na Página usando o mesmo FACEBOOK_PAGE_TOKEN (100% gratuito).
     """
-    page_token = os.getenv("FACEBOOK_PAGE_TOKEN")
-    if not page_token:
-        return 0, 0
-
     oportunidades = oportunidades_dict.get("oportunidades", [])
     if not oportunidades:
+        return 0, 0
+    page_id, page_token = resolver_pagina()
+    if not page_id:
         return 0, 0
 
     try:
@@ -3013,39 +2940,6 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
         )
     except Exception as imp_err:
         logging.warning(f"Módulo media_generator indisponível: {imp_err}")
-        return 0, 0
-
-    # Autentica na Página (mesma lógica do feed: converte User Token -> Page Token se necessário)
-    page_id = os.getenv("FACEBOOK_PAGE_ID")
-    try:
-        acc_resp = requests.get(
-            "https://graph.facebook.com/v21.0/me/accounts",
-            params={"fields": "id,name,access_token", "access_token": page_token},
-            timeout=12
-        )
-        if acc_resp.status_code == 200:
-            paginas = acc_resp.json().get("data", [])
-            if paginas:
-                escolhida = next((p for p in paginas if page_id and str(p.get("id")) == str(page_id)), paginas[0])
-                page_id = escolhida.get("id")
-                if escolhida.get("access_token"):
-                    page_token = escolhida["access_token"]
-    except Exception:
-        pass
-
-    if not page_id:
-        try:
-            me_resp = requests.get(
-                "https://graph.facebook.com/v21.0/me",
-                params={"fields": "id,name", "access_token": page_token},
-                timeout=12
-            )
-            if me_resp.status_code == 200:
-                page_id = me_resp.json().get("id")
-        except Exception:
-            return 0, 0
-
-    if not page_id:
         return 0, 0
 
     # Indexa imagens e preços antigos
@@ -3137,6 +3031,9 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                 logging.warning(f"Facebook Reels start falhou ({r_start.status_code}): {r_start.text}")
                 continue
             video_id = r_start.json().get("video_id")
+            if not video_id:
+                logging.warning("Facebook Reel sem video_id.")
+                continue
             upload_url = r_start.json().get("upload_url") or f"https://rupload.facebook.com/video-upload/v21.0/{video_id}"
 
             # Fase 2: Upload binário MP4
@@ -3169,24 +3066,18 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                 },
                 timeout=25
             )
-            if r_fin.status_code == 200:
-                reels_ok += 1
-                logging.info(f"🎬 Facebook Reel {reels_ok}/{max_reels} publicado com sucesso (video_id: {video_id})!")
-                if video_id and url_op:
-                    time.sleep(4)
-                    try:
-                        requests.post(
-                            f"https://graph.facebook.com/v21.0/{video_id}/comments",
-                            data={"message": f"🛒 Garanta a oferta aqui: {url_op}", "access_token": page_token},
-                            timeout=12
-                        )
-                    except Exception:
-                        pass
+            if r_fin.status_code == 200 and r_fin.json().get("success") is True:
+                logging.info("Facebook Reel criado (video_id=%s).", video_id)
+                if registrar:
+                    registrar(op, "facebook.reel")
+                mensagem = f"🛒 Garanta a oferta aqui: {url_op}" if url_op else ""
+                if publicar_comentario(video_id, page_token, mensagem, espera=4):
+                    reels_ok += 1
                 try:
                     import instagram_publisher
                     if instagram_publisher.ig_habilitado() and video_id:
                         legenda_ig = instagram_publisher.formatar_legenda_ig(op, preco_antigo=preco_antigo)
-                        instagram_publisher.espelhar_reel_fb_no_ig(
+                        ig_id = instagram_publisher.espelhar_reel_fb_no_ig(
                             video_id,
                             page_token,
                             legenda_ig,
@@ -3194,6 +3085,8 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                             thumb_offset=2500,
                             share_to_feed=True,
                         )
+                        if ig_id and registrar:
+                            registrar(op, "instagram.reel")
                 except Exception as ig_err:
                     logging.warning(f"⚠️ [IG Reel] Falha isolada ao espelhar Reel de oferta: {ig_err}")
             else:
@@ -3233,13 +3126,17 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                 data={"photo_id": photo_id, "access_token": page_token},
                 timeout=15
             )
-            if r_st.status_code == 200:
+            if r_st.status_code == 200 and r_st.json().get("success") is True:
+                if registrar:
+                    registrar(op, "facebook.story")
                 stories_ok += 1
                 logging.info(f"📱 Facebook Story {stories_ok}/{max_stories} publicado com sucesso!")
                 try:
                     import instagram_publisher
                     if instagram_publisher.ig_habilitado() and photo_id:
-                        instagram_publisher.espelhar_story_fb_no_ig(photo_id, page_token)
+                        ig_id = instagram_publisher.espelhar_story_fb_no_ig(photo_id, page_token)
+                        if ig_id and registrar:
+                            registrar(op, "instagram.story")
                         if idx < max_stories:
                             time.sleep(5)
                 except Exception as ig_err:
@@ -3251,7 +3148,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 
         time.sleep(3)
 
-    # --- 3. TOP 3 RADAR DO DIA ("RADAR 180D • TOP 3 ACHADOS") — 1x/dia à noite (20h BRT) no Facebook e Instagram ---
+    # --- 3. TOP 3 RADAR DO DIA ("RADAR DE PREÇOS • TOP 3 ACHADOS") — 1x/dia à noite (20h BRT) no Facebook e Instagram ---
     try:
         try:
             import instagram_publisher
@@ -3316,7 +3213,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                     if deve_fb_top3:
                         try:
                             fb_top3_id = publicar_top3_noite_facebook(
-                                page_id, page_token, slides_paths, escolhidas_car
+                                page_id, page_token, slides_paths, escolhidas_car, registrar=registrar
                             )
                             if fb_top3_id:
                                 conn_meta = None
@@ -3340,6 +3237,9 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                                 page_id, page_token, slides_paths, legenda_car
                             )
                             if car_id:
+                                if registrar:
+                                    for item in escolhidas_car:
+                                        registrar(item[0], "instagram.carrossel")
                                 conn_meta = None
                                 try:
                                     conn_meta = storage_db.conectar_db()
@@ -3356,11 +3256,31 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
     except Exception as car_err:
         logging.warning(f"⚠️ [Top 3 Noturno] Falha isolada no bloco Top 3: {car_err}")
 
-    logging.info(f"🎬📱 Finalizado Meta Vertical: {reels_ok}/{max_reels} Reels e {stories_ok}/{max_stories} Stories publicados!")
+    logging.info(f"🎬📱 Finalizado Meta Vertical: {reels_ok}/{max_reels} Reels com link confirmado e {stories_ok}/{max_stories} Stories publicados!")
     return reels_ok, stories_ok
 
 
 # --- 3.5. Controle de Histórico Anti-Repetição (72 horas via SQLite) ---
+
+
+def distribuir_ofertas(oportunidades_dict, df_produtos, conn_db):
+    """Persiste cada postagem ao ser criada. Totais de entrega são independentes."""
+    def registrar(op, canal):
+        with conn_db:
+            storage_db.registrar_postagem(
+                conn_db, sku=op["sku_selecionado"], loja=op.get("loja"),
+                preco_postado=op["preco_atual"], canal_resumo=canal,
+            )
+
+    canais = dict(oportunidades_dict=oportunidades_dict, df_todos_produtos=df_produtos, registrar=registrar)
+    skus_telegram = disparar_canal_telegram(
+        bot_token=os.getenv("TELEGRAM_BOT_TOKEN"), chat_id=os.getenv("TELEGRAM_CHAT_ID"), **canais
+    )
+    posts_x = disparar_x_twitter(**canais) or 0
+    posts_threads = disparar_threads(**canais) or 0
+    posts_facebook = disparar_facebook_page(**canais) or 0
+    disparar_facebook_reels_stories(**canais)
+    return skus_telegram, posts_x, posts_threads, posts_facebook
 
 
 def carregar_historico_postados(horas_validade=72, db_path=storage_db.DEFAULT_DB_PATH, conn=None):
@@ -3370,12 +3290,9 @@ def carregar_historico_postados(horas_validade=72, db_path=storage_db.DEFAULT_DB
         conn = storage_db.conectar_db(db_path)
         storage_db.inicializar_db(conn)
     try:
-        ativo = storage_db.carregar_skus_postados_recentes(conn, horas_validade=horas_validade)
+        ativo = storage_db.carregar_skus_postados_recentes(conn, horas_validade=horas_validade, incluir_preco=True)
         logging.info(f"Histórico anti-repetição (SQLite) carregado: {len(ativo)} ofertas bloqueadas nas últimas {horas_validade}h.")
         return ativo
-    except Exception as e:
-        logging.warning(f"Não foi possível carregar histórico anti-repetição do SQLite: {e}")
-        return {}
     finally:
         if fechar_conn and conn is not None:
             conn.close()
@@ -3432,45 +3349,33 @@ def salvar_historico_postados(
             conn.close()
 
 
-def aplicar_filtro_anti_repeticao_72h(produtos, historico_postados, minimo_ineditos=25):
-    """
-    Remove produtos já postados nas últimas 72h apenas se restarem >= minimo_ineditos itens;
-    caso contrário, preserva o catálogo completo com rotação por jitter.
-    """
-    if not historico_postados:
+def aplicar_filtro_anti_repeticao_72h(produtos, historico_postados, minimo_ineditos=None):
+    """Trava global entre rodadas. O antigo mínimo de estoque é ignorado por compatibilidade."""
+    if not historico_postados or not len(produtos):
         return produtos
 
-    bloqueados = set(str(k) for k in historico_postados.keys())
-    if hasattr(produtos, "empty"):
-        if produtos.empty:
-            return produtos
-        total_bruto = len(produtos)
-        df_ineditos = produtos[~produtos["sku"].astype(str).isin(bloqueados)]
-        if len(df_ineditos) >= int(minimo_ineditos):
-            logging.info(
-                f"Filtro anti-repetição aplicado: {total_bruto - len(df_ineditos)} ofertas recentes ignoradas. "
-                f"Restaram {len(df_ineditos)} inéditas!"
-            )
-            return df_ineditos.copy()
-        logging.info(
-            f"Poucos produtos inéditos nesta rodada ({len(df_ineditos)} < {minimo_ineditos}); "
-            "mantendo catálogo completo com rotação por jitter."
-        )
-        return produtos
+    def elegivel(item):
+        sku = str(item.get("sku", "")).strip()
+        if sku not in historico_postados:
+            return True
+        ultimo = historico_postados[sku]
+        if not isinstance(ultimo, dict):
+            return False  # Histórico legado sem preço de comparação.
+        try:
+            # Compara em centavos para incluir exatamente 5% de queda.
+            anterior = round(float(ultimo["preco_postado"]) * 100)
+            atual = round(float(item["preco_atual"]) * 100)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False
+        return 0 < atual * 100 <= anterior * 95
 
-    lista = list(produtos or [])
-    ineditos = [p for p in lista if str(p.get("sku", "")) not in bloqueados]
-    if len(ineditos) >= int(minimo_ineditos):
-        logging.info(
-            f"Filtro anti-repetição aplicado: {len(lista) - len(ineditos)} ofertas recentes ignoradas. "
-            f"Restaram {len(ineditos)} inéditas!"
-        )
-        return ineditos
-    logging.info(
-        f"Poucos produtos inéditos nesta rodada ({len(ineditos)} < {minimo_ineditos}); "
-        "mantendo catálogo completo com rotação por jitter."
-    )
-    return lista
+    if hasattr(produtos, "iterrows"):
+        filtro = [elegivel(item) for item in produtos.to_dict(orient="records")]
+        resultado = produtos.loc[filtro].copy()
+    else:
+        resultado = [item for item in produtos if elegivel(item)]
+    logging.info("Filtro de 72h reteve %d de %d ofertas.", len(produtos) - len(resultado), len(produtos))
+    return resultado
 
 
 def calcular_desconto_efetivo(
@@ -3482,40 +3387,8 @@ def calcular_desconto_efetivo(
     min_pct_relevante=5.0,
     min_reais_relevante=15.0,
 ):
-    """
-    Calcula o maior desconto/queda percentual real do item e verifica se a economia
-    atinge relevância mínima (>= 5% e >= R$ 15, ou >= 10% em itens baratos).
-    Retorna `(desconto_efetivo_pct, economia_reais, economia_relevante_bool)`.
-    """
-    try:
-        atual = float(preco_atual or 0.0)
-    except (TypeError, ValueError):
-        atual = 0.0
-    try:
-        ant = float(preco_antigo or 0.0)
-    except (TypeError, ValueError):
-        ant = 0.0
-    try:
-        med = float(preco_medio_historico or 0.0)
-    except (TypeError, ValueError):
-        med = 0.0
-    try:
-        desc_vit = max(0.0, float(percentual_desconto or 0.0))
-    except (TypeError, ValueError):
-        desc_vit = 0.0
-    try:
-        queda_180 = max(0.0, float(queda_real_percent or 0.0))
-    except (TypeError, ValueError):
-        queda_180 = 0.0
-
-    ref = ant if ant > atual else (med if med > atual else 0.0)
-    eco_reais = round(ref - atual, 2) if (atual > 0.0 and ref > atual) else 0.0
-    pct_ref = round((eco_reais / ref) * 100.0, 2) if (ref > 0.0 and eco_reais > 0.0) else 0.0
-    desc_efetivo = round(max(desc_vit, queda_180, pct_ref), 2)
-    eco_ok = (desc_efetivo >= float(min_pct_relevante)) and (
-        eco_reais >= float(min_reais_relevante) or desc_efetivo >= 10.0
-    )
-    return desc_efetivo, eco_reais, eco_ok
+    """Mantém a assinatura legada. Só o preço anterior da loja comprova desconto."""
+    return desconto_loja(preco_atual, preco_antigo, min_pct_relevante, min_reais_relevante)
 
 
 def _fator_conversao_desconto(desconto_efetivo):
@@ -3562,13 +3435,8 @@ def calcular_score_qualidade_item(
         lucro_f = 0.0
 
     is_min = bool(menor_preco_historico)
-    desc_efetivo, _, _ = calcular_desconto_efetivo(
-        preco_atual=preco_f,
-        preco_antigo=preco_antigo,
-        preco_medio_historico=preco_medio_historico,
-        percentual_desconto=desc_f,
-        queda_real_percent=queda_f,
-    )
+    # O ranking pode valorizar tanto a queda histórica quanto o desconto da loja.
+    desc_efetivo = max(desc_f, queda_f)
     fator_conv = _fator_conversao_desconto(desc_efetivo)
     bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
 
@@ -3630,13 +3498,8 @@ def calcular_score_distribuicao(op, perfil="telegram"):
         lucro_f = 0.0
 
     is_min = bool(op.get("menor_preco_historico"))
-    desc_efetivo, _, _ = calcular_desconto_efetivo(
-        preco_atual=preco_f,
-        preco_antigo=op.get("preco_antigo", 0.0),
-        preco_medio_historico=op.get("preco_medio_historico", 0.0),
-        percentual_desconto=desc_f,
-        queda_real_percent=queda_f,
-    )
+    # O ranking pode valorizar tanto a queda histórica quanto o desconto da loja.
+    desc_efetivo = max(desc_f, queda_f)
     fator_conv = _fator_conversao_desconto(desc_efetivo)
     bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
 
@@ -3680,7 +3543,7 @@ def enriquecer_e_atualizar_historico_precos(
       1) Consulta min_180d, mediana_180d e dias_observados ANTES de gravar a rodada atual
          (nunca compara o SKU com o próprio preço da rodada).
       2) Usa mediana_180d em preco_medio_historico e queda_real_percent (proteção contra picos artificiais).
-      3) Só ativa menor_preco_historico=True quando dias_observados >= 5 E preco_atual < min_180d.
+      3) Só ativa menor_preco_historico=True quando dias_observados >= 5 e bate todas as mínimas, inclusive a de hoje.
       4) Grava os preços da rodada em lote no SQLite após concluir todas as leituras.
     """
     hoje = str(data_coleta or datetime.now().strftime("%Y-%m-%d"))[:10]
@@ -3702,6 +3565,7 @@ def enriquecer_e_atualizar_historico_precos(
         conn = storage_db.conectar_db(db_path)
         storage_db.inicializar_db(conn)
 
+    descontos = []
     quedas_reais = []
     minimas_hist = []
     medias_hist = []
@@ -3724,12 +3588,13 @@ def enriquecer_e_atualizar_historico_precos(
             is_minima = False
             mediana_ref = 0.0
 
-            if sku and preco > 0:
+            descontos.append(desconto_loja(preco, row.get("preco_antigo"))[0])
+            if sku and math.isfinite(preco) and preco > 0:
                 stats = storage_db.obter_estatisticas_sku(
                     conn,
                     sku=sku,
                     loja=loja,
-                    dias=dias,
+                    dias=min(int(dias), 180),
                     data_referencia=hoje,
                     excluir_data=hoje,
                 )
@@ -3743,7 +3608,9 @@ def enriquecer_e_atualizar_historico_precos(
                         queda_pct = round(((mediana_ref - preco) / mediana_ref) * 100.0, 1)
 
                 # Trava anti-"metade do dobro" + warm-up: exige >= 5 dias anteriores e estar estritamente abaixo da mínima
-                if dias_obs >= 5 and min_180d is not None and preco < float(min_180d):
+                min_hoje = stats.get("min_hoje")
+                if (dias_obs >= 5 and min_180d is not None and preco < min_180d
+                        and (min_hoje is None or preco < min_hoje)):
                     is_minima = True
                     qtd_minimas += 1
 
@@ -3776,12 +3643,14 @@ def enriquecer_e_atualizar_historico_precos(
 
     if is_df:
         produtos = produtos.copy()
+        produtos["percentual_desconto"] = descontos
         produtos["queda_real_percent"] = quedas_reais
         produtos["menor_preco_historico"] = minimas_hist
         produtos["preco_medio_historico"] = medias_hist
         return produtos
 
-    for row, q, m, med in zip(linhas, quedas_reais, minimas_hist, medias_hist):
+    for row, d, q, m, med in zip(linhas, descontos, quedas_reais, minimas_hist, medias_hist):
+        row["percentual_desconto"] = d
         row["queda_real_percent"] = q
         row["menor_preco_historico"] = m
         row["preco_medio_historico"] = med
@@ -3789,59 +3658,13 @@ def enriquecer_e_atualizar_historico_precos(
 
 
 def enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos):
-    """Propaga sinais do Radar 180d e re-hidrata url_afiliado/imagem_url pelo SKU."""
+    """Revalida a seleção por SKU com os dados comerciais e históricos coletados."""
     if not oportunidades_dict or "oportunidades" not in oportunidades_dict:
         return oportunidades_dict
 
-    lista_produtos = _converter_candidatas_para_lista(df_produtos)
-    if not lista_produtos:
-        return oportunidades_dict
-
-    mapa_sku, mapa_url, mapa_nome = {}, {}, {}
-    for row in lista_produtos:
-        info = {
-            "menor_preco_historico": bool(row.get("menor_preco_historico", False)),
-            "queda_real_percent": float(row.get("queda_real_percent", 0.0) or 0.0),
-            "preco_medio_historico": float(row.get("preco_medio_historico", 0.0) or 0.0),
-            "url_afiliado": row.get("url_afiliado"),
-            "imagem_url": row.get("imagem_url"),
-            "preco_antigo": row.get("preco_antigo"),
-            "categoria": row.get("categoria"),
-            "loja": row.get("loja"),
-            "comissao_percent": row.get("comissao_percent"),
-            "lucro_estimado_reais": row.get("lucro_estimado_reais"),
-        }
-        sku = str(row.get("sku", ""))
-        url_af = str(row.get("url_afiliado", "") or "")
-        nome_norm = str(row.get("nome_produto", "") or "").strip().lower()[:40]
-        if sku:
-            mapa_sku[sku] = info
-        if url_af:
-            mapa_url[url_af] = info
-        if nome_norm:
-            mapa_nome[nome_norm] = info
-
-    for op in oportunidades_dict.get("oportunidades", []):
-        sku = str(op.get("sku_selecionado", ""))
-        url_op = str(op.get("url_afiliado", "") or "")
-        nome_op = str(op.get("nome_produto", "") or "").strip().lower()[:40]
-        extra = mapa_sku.get(sku) or mapa_url.get(url_op) or mapa_nome.get(nome_op)
-        if extra:
-            op["menor_preco_historico"] = extra["menor_preco_historico"]
-            op["queda_real_percent"] = extra["queda_real_percent"]
-            op["preco_medio_historico"] = extra["preco_medio_historico"]
-            for campo in (
-                "url_afiliado",
-                "imagem_url",
-                "preco_antigo",
-                "categoria",
-                "loja",
-                "comissao_percent",
-                "lucro_estimado_reais",
-            ):
-                if not op.get(campo) and extra.get(campo) is not None:
-                    op[campo] = extra[campo]
-
+    oportunidades_dict["oportunidades"] = montar_oportunidades(
+        oportunidades_dict["oportunidades"], indexar_candidatas(df_produtos)
+    )
     return oportunidades_dict
 
 
@@ -3869,13 +3692,13 @@ def _executar_editorial_isolado(
 
 # --- 4. O Maestro da Orquestra (Bloco Principal Modificado) ---
 
-if __name__ == "__main__":
+def main(argv=None):
     import argparse
 
     cli_parser = argparse.ArgumentParser(add_help=False)
     cli_parser.add_argument("--run-editorial", action="store_true", help="Força execução do bloco editorial RSS")
     cli_parser.add_argument("--editorial-only", action="store_true", help="Executa apenas o bloco editorial RSS sem raspar lojas")
-    args_cli, _ = cli_parser.parse_known_args()
+    args_cli, _ = cli_parser.parse_known_args(argv)
 
     configurar_gemini(obrigatorio=True)
 
@@ -3895,7 +3718,7 @@ if __name__ == "__main__":
                 ofertas_selecionadas=[],
                 forcar_execucao=True,
             )
-            sys.exit(0)
+            return
 
         # Carrega histórico das últimas 72h (anti-repetição) direto do SQLite
         historico_postados = carregar_historico_postados(horas_validade=72, conn=conn_db)
@@ -3991,27 +3814,29 @@ if __name__ == "__main__":
         else:
             logging.info("🟠 Amazon Brasil desativada (AMAZON_ENABLED=false). Pulando coleta.")
 
-        if not all_dfs:
-            logging.error("Nenhum produto extraído de nenhuma das plataformas (possível bloqueio temporário de IP/WAF).")
+        # Impede que preços inválidos cheguem ao SQLite ou consumam cotas do ranking.
+        catalogo = indexar_candidatas(pd.concat(all_dfs, ignore_index=True)) if all_dfs else {}
+        if not catalogo:
+            logging.warning("Nenhum produto válido extraído. Preservando a vitrine.")
             _executar_editorial_isolado(
                 conn_db,
                 ofertas_selecionadas=[],
                 forcar_execucao=args_cli.run_editorial,
             )
-            sys.exit(0)
+            return
 
-        # Junta todas as tabelas e remove duplicatas por SKU
-        df_produtos = pd.concat(all_dfs, ignore_index=True).drop_duplicates(subset=["sku"])
+        df_produtos = pd.DataFrame(catalogo.values())
 
         # Atualiza o Radar de Queda Real de Preço (180d via SQLite) ANTES do filtro de 72h
         df_produtos = enriquecer_e_atualizar_historico_precos(df_produtos, conn=conn_db, dias=180)
 
-        # Filtra fora produtos já postados nas últimas 72h (fallback se < 25 inéditos)
-        df_produtos = aplicar_filtro_anti_repeticao_72h(
-            df_produtos, historico_postados, minimo_ineditos=25
-        )
+        df_produtos = aplicar_filtro_anti_repeticao_72h(df_produtos, historico_postados)
+        if df_produtos.empty:
+            logging.info("Nenhuma oferta elegível após a trava de 72h. Preservando a vitrine.")
+            _executar_editorial_isolado(conn_db, ofertas_selecionadas=[], forcar_execucao=args_cli.run_editorial)
+            return
 
-        logging.info(f"SUCESSO TOTAL! {len(df_produtos)} itens elegíveis de Magalu e Mercado Livre!")
+        logging.info("%d itens elegíveis após o filtro de 72h.", len(df_produtos))
 
         # Prepara o Score unificado Alpha-Profit (Radar 180d + Desconto Real % + Comissão ponderada + Sweet Spot + Jitter)
         jitter = [random.uniform(0, 8) for _ in range(len(df_produtos))]
@@ -4084,7 +3909,11 @@ if __name__ == "__main__":
         )
         oportunidades_dict = enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos)
 
-        # O envio de e-mail agora é garantido, independentemente da IA funcionar ou não.
+        if not oportunidades_dict.get("oportunidades"):
+            logging.warning("Nenhuma oferta válida após seleção. Preservando a vitrine.")
+            _executar_editorial_isolado(conn_db, ofertas_selecionadas=[], forcar_execucao=args_cli.run_editorial)
+            return
+
         enviar_email_oportunidades(
             email_disparo=os.getenv("EMAIL_USER"),
             senha=os.getenv("EMAIL_PASSWORD"),
@@ -4093,46 +3922,8 @@ if __name__ == "__main__":
             df_todos_produtos=df_produtos 
         )
 
-        # 🚀 DISPARO AUTOMÁTICO NO TELEGRAM (Top 10 por rodada — anti-fadiga)
-        skus_postados = disparar_canal_telegram(
-            bot_token=os.getenv("TELEGRAM_BOT_TOKEN"),
-            chat_id=os.getenv("TELEGRAM_CHAT_ID"),
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            intervalo_segundos=3,
-            max_posts=10
-        )
-
-        # 🐦 DISPARO AUTOMÁTICO NO X (Twitter) — Modo Econômico (Top 2 sem URL = ~US$ 0,015/post)
-        posts_x = disparar_x_twitter(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_posts=2,
-            intervalo_segundos=8
-        ) or 0
-
-        # 🧵 DISPARO AUTOMÁTICO NO THREADS (Meta) — 100% Gratuito (Top 5 com link direto + foto/preview)
-        posts_threads = disparar_threads(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_posts=5,
-            intervalo_segundos=6
-        ) or 0
-
-        # 📘 DISPARO AUTOMÁTICO NA PÁGINA DO FACEBOOK — 100% Gratuito (Top 1 oferta no Feed + link no 1º comentário; Giros e Top 3 em blocos próprios)
-        posts_facebook = disparar_facebook_page(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_posts=1,
-            intervalo_segundos=6
-        ) or 0
-
-        # 🎬📱 DISPARO AUTOMÁTICO DE REELS (1 MP4) + STORIES (2 Cards 9:16) NA PÁGINA DO FACEBOOK
-        reels_fb, stories_fb = disparar_facebook_reels_stories(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_reels=1,
-            max_stories=2
+        skus_postados, posts_x, posts_threads, posts_facebook = distribuir_ofertas(
+            oportunidades_dict, df_produtos, conn_db
         )
 
         # 🛍️ VITRINE VIVA (docs/ofertas.json) — sincroniza Link na Bio com o topo do Reel/Carrossel
@@ -4147,22 +3938,6 @@ if __name__ == "__main__":
             )
         except Exception as vit_err:
             logging.warning(f"⚠️ Falha isolada ao atualizar Vitrine Viva (docs/ofertas.json): {vit_err}")
-
-        # Atualiza o histórico de 72h no SQLite para que os próximos disparos tragam novidades
-        if skus_postados:
-            canais_usados = ["telegram"]
-            if posts_x:
-                canais_usados.append("x")
-            if posts_threads:
-                canais_usados.append("threads")
-            if posts_facebook:
-                canais_usados.append("facebook")
-            salvar_historico_postados(
-                skus_postados,
-                df_todos_produtos=df_produtos,
-                conn=conn_db,
-                canal_resumo=",".join(canais_usados),
-            )
 
         # 📰 BLOCO EDITORIAL RSS (100% isolado — falha aqui nunca impacta ofertas nem SQLite)
         _executar_editorial_isolado(
@@ -4208,4 +3983,8 @@ if __name__ == "__main__":
     finally:
         conn_db.close()
 
-    logging.info("Processo totalmente concluído! Confira seu e-mail, Telegram, X, Threads, Facebook e o Dashboard HTML.")
+    logging.info("Rodada encerrada. Consulte os resultados de entrega de cada canal.")
+
+
+if __name__ == "__main__":
+    main()

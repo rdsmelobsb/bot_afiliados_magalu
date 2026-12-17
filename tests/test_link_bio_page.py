@@ -134,7 +134,7 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertGreaterEqual(len(desc), 140)
         self.assertLessEqual(len(desc), 160)
 
-        for termo in ("games", "180 dias", "Mercado Livre", "Magalu", "Amazon Brasil", "grátis"):
+        for termo in ("games", "até 180 dias", "Mercado Livre", "Magalu", "Amazon Brasil", "grátis"):
             self.assertIn(termo, desc)
 
         og_desc_match = re.search(

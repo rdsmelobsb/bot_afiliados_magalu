@@ -11,12 +11,15 @@ import unicodedata
 from datetime import datetime, timedelta
 
 DEFAULT_DB_PATH = "alpha_profit.db"
-TABELAS_OBRIGATORIAS = (
-    "historico_precos",
-    "historico_postados",
-    "pautas_rss",
-    "metadados_sync",
-)
+COLUNAS_OBRIGATORIAS = {
+    "historico_precos": {"sku", "loja", "data_coleta", "preco_min_dia", "preco_ultimo",
+                         "titulo", "categoria", "atualizado_em"},
+    "historico_postados": {"sku", "loja", "postado_em", "preco_postado", "canal_resumo"},
+    "pautas_rss": {"id", "url_hash", "url", "fonte", "titulo", "tema_normalizado",
+                   "publicado_em", "canais_postados"},
+    "metadados_sync": {"chave", "valor", "atualizado_em"},
+}
+TABELAS_OBRIGATORIAS = tuple(COLUNAS_OBRIGATORIAS)
 
 
 def conectar_db(db_path=DEFAULT_DB_PATH):
@@ -230,7 +233,8 @@ def obter_estatisticas_sku(
     excluir_data=None,
 ):
     """
-    Calcula min_180d, mediana_180d, media_180d e dias_observados para um (sku, loja).
+    Calcula estatísticas diárias e informa a mínima da data de referência
+    separadamente, mesmo quando essa data é excluída da amostra.
     """
     ref_dt = (
         datetime.strptime(str(data_referencia)[:10], "%Y-%m-%d")
@@ -240,31 +244,30 @@ def obter_estatisticas_sku(
     ref_str = ref_dt.strftime("%Y-%m-%d")
     limite_str = (ref_dt - timedelta(days=int(dias))).strftime("%Y-%m-%d")
 
-    params = [str(sku).strip(), str(loja).strip(), limite_str, ref_str]
-    sql = """
-        SELECT preco_min_dia
+    rows = conn.execute(
+        """
+        SELECT data_coleta, preco_min_dia
         FROM historico_precos
         WHERE sku = ? AND loja = ? AND data_coleta >= ? AND data_coleta <= ?
-    """
-    if excluir_data:
-        sql += " AND data_coleta != ?"
-        params.append(str(excluir_data)[:10])
-
-    rows = conn.execute(sql, params).fetchall()
-    valores = [float(r["preco_min_dia"]) for r in rows if r["preco_min_dia"] and float(r["preco_min_dia"]) > 0]
-
-    if not valores:
-        return {
-            "min_180d": None,
-            "mediana_180d": None,
-            "media_180d": None,
-            "dias_observados": 0,
-        }
+          AND preco_min_dia > 0
+        """,
+        (str(sku).strip(), str(loja).strip(), limite_str, ref_str),
+    )
+    excluida = str(excluir_data or "")[:10]
+    valores = []
+    min_hoje = None
+    for row in rows:
+        preco = float(row["preco_min_dia"])
+        if row["data_coleta"] == ref_str:
+            min_hoje = preco
+        if row["data_coleta"] != excluida:
+            valores.append(preco)
 
     return {
-        "min_180d": round(min(valores), 2),
-        "mediana_180d": round(float(statistics.median(valores)), 2),
-        "media_180d": round(float(statistics.mean(valores)), 2),
+        "min_hoje": min_hoje,
+        "min_180d": round(min(valores), 2) if valores else None,
+        "mediana_180d": round(float(statistics.median(valores)), 2) if valores else None,
+        "media_180d": round(float(statistics.mean(valores)), 2) if valores else None,
         "dias_observados": len(valores),
     }
 
@@ -312,25 +315,25 @@ def registrar_postagens_lote(conn, itens):
     return count
 
 
-def carregar_skus_postados_recentes(conn, horas_validade=72, agora=None):
-    """Retorna {sku: ultimo_timestamp_iso} para itens postados dentro da janela de horas_validade."""
+def carregar_skus_postados_recentes(conn, horas_validade=72, agora=None, incluir_preco=False):
+    """Retorna o último envio por SKU na janela, como timestamp ou registro com preço."""
     ref_dt = agora if isinstance(agora, datetime) else datetime.now()
     limite = ref_dt - timedelta(hours=int(horas_validade))
     rows = conn.execute(
-        "SELECT sku, postado_em FROM historico_postados ORDER BY postado_em DESC"
-    ).fetchall()
-
+        """SELECT sku, postado_em, preco_postado FROM historico_postados
+           WHERE postado_em > ? ORDER BY postado_em DESC""",
+        (limite.isoformat(),),
+    )
     recentes = {}
     for row in rows:
-        sku = str(row["sku"])
-        ts_str = str(row["postado_em"])
+        sku = row["sku"]
+        if sku in recentes:
+            continue
         try:
-            ts_dt = datetime.fromisoformat(ts_str)
+            datetime.fromisoformat(row["postado_em"])
         except ValueError:
             continue
-        if ts_dt > limite:
-            if sku not in recentes or ts_str > recentes[sku]:
-                recentes[sku] = ts_str
+        recentes[sku] = dict(row) if incluir_preco else row["postado_em"]
     return recentes
 
 
@@ -406,62 +409,41 @@ def migrar_jsons_legados(
     postados_migrados = 0
     hoje = datetime.now().strftime("%Y-%m-%d")
 
-    if precos_path and os.path.exists(precos_path):
-        try:
-            with open(precos_path, "r", encoding="utf-8") as f:
-                dados_precos = json.load(f)
-            if isinstance(dados_precos, dict):
-                for sku, info in dados_precos.items():
-                    if not isinstance(info, dict):
-                        continue
-                    data_col = str(info.get("updated") or hoje)[:10]
-                    last_val = info.get("last") or info.get("min") or info.get("avg")
-                    min_val = info.get("min") or last_val
-                    if last_val is None:
-                        continue
-                    if registrar_preco_dia(
-                        conn,
-                        sku=sku,
-                        loja=inferir_loja_por_sku(sku),
-                        preco=last_val,
-                        data_coleta=data_col,
-                        atualizado_em=f"{data_col}T00:00:00",
-                        preco_min_inicial=min_val,
-                    ):
-                        precos_migrados += 1
-        except Exception as exc:
-            logging.warning(f"Aviso ao migrar {precos_path}: {exc}")
+    def ler_historico(path):
+        if not path or not os.path.exists(path):
+            return {}
+        with open(path, encoding="utf-8") as arquivo:
+            dados = json.load(arquivo)
+        if not isinstance(dados, dict):
+            raise ValueError(f"Histórico em formato inválido: {path}")
+        return dados
 
-    if postados_path and os.path.exists(postados_path):
-        try:
-            with open(postados_path, "r", encoding="utf-8") as f:
-                dados_postados = json.load(f)
-            if isinstance(dados_postados, dict):
-                for sku, ts_str in dados_postados.items():
-                    if not sku or not ts_str:
-                        continue
-                    try:
-                        datetime.fromisoformat(str(ts_str))
-                    except ValueError:
-                        continue
-                    if registrar_postagem(
-                        conn,
-                        sku=sku,
-                        loja=inferir_loja_por_sku(sku),
-                        preco_postado=None,
-                        canal_resumo="legado_json",
-                        postado_em=str(ts_str),
-                    ):
-                        postados_migrados += 1
-        except Exception as exc:
-            logging.warning(f"Aviso ao migrar {postados_path}: {exc}")
+    # A migração deve ser atômica. Não aceitar um histórico parcial como restaurado.
+    with conn:
+        for sku, info in ler_historico(precos_path).items():
+            if not isinstance(info, dict):
+                raise ValueError(f"Registro inválido em {precos_path}")
+            data_col = str(info.get("updated") or hoje)[:10]
+            datetime.strptime(data_col, "%Y-%m-%d")
+            last_val = info.get("last") or info.get("min") or info.get("avg")
+            if not registrar_preco_dia(
+                conn, sku=sku, loja=inferir_loja_por_sku(sku), preco=last_val,
+                data_coleta=data_col, atualizado_em=f"{data_col}T00:00:00",
+                preco_min_inicial=info.get("min") or last_val,
+            ):
+                raise ValueError(f"Preço inválido em {precos_path}")
+            precos_migrados += 1
 
-    definir_metadado(
-        conn,
-        "ultima_migracao_em",
-        datetime.now().isoformat(),
-    )
-    conn.commit()
+        for sku, ts_str in ler_historico(postados_path).items():
+            datetime.fromisoformat(str(ts_str))
+            if not registrar_postagem(
+                conn, sku=sku, loja=inferir_loja_por_sku(sku), preco_postado=None,
+                canal_resumo="legado_json", postado_em=str(ts_str),
+            ):
+                raise ValueError(f"Postagem inválida em {postados_path}")
+            postados_migrados += 1
+
+        definir_metadado(conn, "ultima_migracao_em", datetime.now().isoformat())
     logging.info(
         f"Migração SQLite concluída: {precos_migrados} preços e {postados_migrados} postagens processadas."
     )
@@ -607,6 +589,13 @@ def validar_integridade_db(
             detalhes["motivo"] = f"tabelas_ausentes: {faltando}"
             return False, detalhes
 
+        for tabela, obrigatorias in COLUNAS_OBRIGATORIAS.items():
+            presentes = {r["name"] for r in conn.execute(f"PRAGMA table_info({tabela})")}
+            ausentes = obrigatorias - presentes
+            if ausentes:
+                detalhes["motivo"] = f"colunas_ausentes: {tabela} {sorted(ausentes)}"
+                return False, detalhes
+
         linhas_atuais = int(
             conn.execute("SELECT COUNT(*) FROM historico_precos").fetchone()[0] or 0
         )
@@ -671,6 +660,16 @@ def main():
     parser.add_argument("--max-queda-pct", type=float, default=0.15, help="Tolerância máxima de queda injustificada (padrão: 0.15)")
 
     args = parser.parse_args()
+
+    # O workflow continua após falha no download. Interromper antes que --init
+    # crie um banco novo ou que a etapa de upload receba DB_BASELINE.
+    if os.getenv("GITHUB_ACTIONS") == "true" and args.init and args.migrate and args.db == DEFAULT_DB_PATH:
+        ok, detalhes = validar_integridade_db(args.db, baseline_linhas=1)
+        if not ok:
+            logging.error("Restauração inválida (%s). Confira db-latest e o acesso aos dados.", detalhes["motivo"])
+            return 1
+        return 0  # O SQLite restaurado já é a fonte de verdade, sem sobrepor JSONs antigos.
+
 
     if args.baseline and not (args.init or args.migrate or args.cleanup or args.validate):
         print(contar_linhas_precos(args.db))
