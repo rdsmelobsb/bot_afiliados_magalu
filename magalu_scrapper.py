@@ -38,6 +38,7 @@ from io import BytesIO
 import storage_db
 from catalogo_ofertas import indexar_candidatas, montar_oportunidades
 from precos import desconto_loja, numero_br
+from facebook_delivery import publicar_comentario, resolver_pagina
 
 try:
     from PIL import Image
@@ -2634,18 +2635,13 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     return "\n".join(linhas)
 
 
-def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts=1, intervalo_segundos=6):
+def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts=1, intervalo_segundos=6, registrar=None):
     """
     Publica as melhores ofertas na Página do Facebook via Meta Graph API (100% gratuito):
       1. Sobe foto JPEG real (via Pillow, funciona para ML e Magalu) com legenda limpa (SEM link).
       2. Publica o link de afiliado automaticamente no 1º comentário para maximizar alcance orgânico.
-    Descobre o PAGE_ID automaticamente via /me usando apenas FACEBOOK_PAGE_TOKEN.
+    Registra cada post criado e conta somente entregas com comentário confirmado.
     """
-    page_token = os.getenv("FACEBOOK_PAGE_TOKEN")
-    if not page_token:
-        logging.warning("Credencial FACEBOOK_PAGE_TOKEN ausente. Pulando publicação na Página do Facebook.")
-        return 0
-
     oportunidades = oportunidades_dict.get("oportunidades", [])
     if not oportunidades:
         logging.info("Nenhuma oportunidade para publicar no Facebook.")
@@ -2656,43 +2652,9 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
     except ValueError:
         max_posts = 1
 
-    # Descobre automaticamente o PAGE_ID e garante que estamos usando um Token de Página
-    # (Se o secret for um Token de Usuário com pages_show_list, troca automaticamente via /me/accounts)
-    page_id = os.getenv("FACEBOOK_PAGE_ID")
-    try:
-        acc_resp = requests.get(
-            "https://graph.facebook.com/v21.0/me/accounts",
-            params={"fields": "id,name,access_token", "access_token": page_token},
-            timeout=12
-        )
-        if acc_resp.status_code == 200:
-            paginas = acc_resp.json().get("data", [])
-            if paginas:
-                escolhida = next((p for p in paginas if page_id and str(p.get("id")) == str(page_id)), paginas[0])
-                page_id = escolhida.get("id")
-                if escolhida.get("access_token"):
-                    page_token = escolhida["access_token"]
-                logging.info(f"📘 Token de Usuário convertido automaticamente para a Página '{escolhida.get('name', 'desconhecida')}' (ID: {page_id})")
-    except Exception as e:
-        logging.warning(f"Aviso ao verificar /me/accounts do Facebook: {e}")
-
+    page_id, page_token = resolver_pagina()
     if not page_id:
-        try:
-            me_resp = requests.get(
-                "https://graph.facebook.com/v21.0/me",
-                params={"fields": "id,name", "access_token": page_token},
-                timeout=12
-            )
-            if me_resp.status_code == 200:
-                me_data = me_resp.json()
-                page_id = me_data.get("id")
-                logging.info(f"📘 Facebook autenticado na Página '{me_data.get('name', 'desconhecida')}' (ID: {page_id})")
-            else:
-                logging.error(f"Erro ao autenticar no Facebook (/me): {me_resp.status_code} - {me_resp.text}")
-                return 0
-        except Exception as e:
-            logging.error(f"Exceção ao consultar /me do Facebook: {e}")
-            return 0
+        return 0
 
     # Indexa imagem_url e preco_antigo do catálogo completo
     mapa_por_sku, mapa_por_url, mapa_por_nome = {}, {}, {}
@@ -2752,10 +2714,17 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
                     if resp_photo.status_code == 200:
                         data_p = resp_photo.json()
                         post_id = data_p.get("post_id") or data_p.get("id")
+                        if not post_id:
+                            logging.warning("Facebook: foto sem ID. Não será reenviada.")
+                            continue
+                    elif 400 <= resp_photo.status_code < 500:
+                        logging.warning("Facebook /photos rejeitou a foto (%s), tentando /feed.", resp_photo.status_code)
                     else:
-                        logging.warning(f"Facebook /photos falhou ({resp_photo.status_code}), tentando /feed: {resp_photo.text}")
-                except Exception as e:
-                    logging.warning(f"Erro ao subir foto no Facebook: {e}")
+                        logging.warning("Facebook /photos sem confirmação. A foto não será reenviada.")
+                        continue
+                except Exception:
+                    logging.warning("Erro ao subir foto no Facebook. A foto não será reenviada.")
+                    continue
 
         # Passo 1B (Fallback): Publica texto no /feed caso a foto falhe
         if not post_id:
@@ -2768,41 +2737,25 @@ def disparar_facebook_page(oportunidades_dict, df_todos_produtos=None, max_posts
                     },
                     timeout=15
                 )
-                if resp_feed.status_code == 200:
-                    post_id = resp_feed.json().get("id")
-                else:
-                    logging.error(f"Erro ao publicar no /feed do Facebook ({resp_feed.status_code}): {resp_feed.text}")
-                    continue
-            except Exception as e:
-                logging.error(f"Exceção ao publicar no /feed do Facebook: {e}")
+                post_id = resp_feed.json().get("id") if resp_feed.status_code == 200 else None
+            except Exception:
+                logging.error("Erro ao publicar no /feed do Facebook.")
                 continue
 
-        sucessos += 1
-        logging.info(f"Facebook {sucessos}/{len(selecionadas)} publicado (post_id: {post_id})!")
-
-        # Passo 2: Publica o link direto de afiliado no 1º comentário (mantém alcance orgânico alto)
-        if post_id and url_op:
-            time.sleep(2)
-            try:
-                resp_comm = requests.post(
-                    f"https://graph.facebook.com/v21.0/{post_id}/comments",
-                    data={
-                        "message": f"🛒 Garanta a oferta aqui: {url_op}",
-                        "access_token": page_token,
-                    },
-                    timeout=12
-                )
-                if resp_comm.status_code == 200:
-                    logging.info(f"💬 1º comentário com link publicado no post {post_id}!")
-                else:
-                    logging.warning(f"Não foi possível comentar link no Facebook ({resp_comm.status_code}): {resp_comm.text}")
-            except Exception as e:
-                logging.warning(f"Exceção ao comentar link no Facebook: {e}")
+        if not post_id:
+            logging.warning("Facebook: publicação no /feed sem ID confirmado.")
+            continue
+        logging.info("Facebook: post criado (post_id=%s).", post_id)
+        if registrar:
+            registrar(op, "facebook.feed")
+        mensagem = f"🛒 Garanta a oferta aqui: {url_op}" if url_op else ""
+        if publicar_comentario(post_id, page_token, mensagem):
+            sucessos += 1
 
         if i < len(selecionadas) - 1:
             time.sleep(intervalo_segundos)
 
-    logging.info(f"📘 Finalizado no Facebook: {sucessos}/{len(selecionadas)} posts publicados!")
+    logging.info(f"📘 Finalizado no Facebook: {sucessos}/{len(selecionadas)} posts com link confirmado!")
     return sucessos
 
 
@@ -2876,19 +2829,22 @@ def publicar_top3_noite_facebook(
     ofertas_escolhidas,
     http_post=None,
     sleep_segundos=2,
+    registrar=None,
 ):
     """
     Publica o Top 3 Achados da Noite no Feed da Página do Facebook como post multi-foto
     (`published=false` em /photos -> `attached_media` em /feed) e posta os 3 links no 1º comentário.
+    Retorna o ID do álbum criado mesmo com comentário pendente para manter a trava diária.
     """
     if not page_id or not page_token or not slides_paths:
         return None
     post_fn = http_post or requests.post
     photo_ids = []
 
-    for slide_path in list(slides_paths):
+    for slide_path in slides_paths:
         if not slide_path or not os.path.exists(slide_path):
-            continue
+            logging.warning("Facebook Top 3: slide ausente. Abortando álbum.")
+            return None
         try:
             with open(slide_path, "rb") as f_sl:
                 img_bytes = f_sl.read()
@@ -2898,20 +2854,17 @@ def publicar_top3_noite_facebook(
                 files={"source": (os.path.basename(slide_path), img_bytes, "image/jpeg")},
                 timeout=20,
             )
-            if getattr(resp_ph, "status_code", 0) == 200:
-                pid = (resp_ph.json() or {}).get("id")
-                if pid:
-                    photo_ids.append(str(pid))
-            else:
-                logging.warning(
-                    f"📘 [FB Top 3] Falha ao subir slide {os.path.basename(slide_path)} "
-                    f"({getattr(resp_ph, 'status_code', 0)}): {getattr(resp_ph, 'text', '')[:200]}"
-                )
-        except Exception as err_ph:
-            logging.warning(f"📘 [FB Top 3] Exceção ao subir slide {slide_path}: {err_ph}")
+            pid = resp_ph.json().get("id") if resp_ph.status_code == 200 else None
+            if not pid:
+                logging.warning("Facebook Top 3: slide sem ID confirmado. Abortando álbum.")
+                return None
+            photo_ids.append(str(pid))
+        except Exception:
+            logging.warning("Facebook Top 3: falha no upload de slide. Abortando álbum.")
+            return None
 
     if len(photo_ids) < 2:
-        logging.warning(f"📘 [FB Top 3] Slides insuficientes no Facebook ({len(photo_ids)}). Abortando álbum.")
+        logging.warning("Facebook Top 3: slides insuficientes. Abortando álbum.")
         return None
 
     payload_feed = {
@@ -2928,54 +2881,35 @@ def publicar_top3_noite_facebook(
             data=payload_feed,
             timeout=25,
         )
-        if getattr(resp_feed, "status_code", 0) == 200:
-            post_id = (resp_feed.json() or {}).get("id")
-            logging.info(f"📘 [FB Top 3] Álbum Top 3 Achados publicado no Facebook (post_id: {post_id})!")
-        else:
-            logging.warning(
-                f"📘 [FB Top 3] Falha ao publicar /feed multi-foto ({getattr(resp_feed, 'status_code', 0)}): "
-                f"{getattr(resp_feed, 'text', '')[:240]}"
-            )
-            return None
-    except Exception as err_feed:
-        logging.warning(f"📘 [FB Top 3] Exceção ao publicar álbum no /feed: {err_feed}")
+        if resp_feed.status_code == 200:
+            post_id = resp_feed.json().get("id")
+    except Exception:
+        logging.warning("Facebook Top 3: erro ao publicar o álbum.")
         return None
 
+    if not post_id:
+        logging.warning("Facebook Top 3: álbum sem ID confirmado.")
+        return None
+    logging.info("Facebook Top 3: álbum criado (post_id=%s).", post_id)
+    if registrar:
+        for item in ofertas_escolhidas[:3]:
+            registrar(item[0] if isinstance(item, (tuple, list)) else item, "facebook.top3")
     comentario_links = formatar_comentario_links_top3_facebook(ofertas_escolhidas)
-    if post_id and comentario_links:
-        if sleep_segundos and sleep_segundos > 0:
-            time.sleep(sleep_segundos)
-        try:
-            resp_comm = post_fn(
-                f"https://graph.facebook.com/v21.0/{post_id}/comments",
-                data={"message": comentario_links, "access_token": page_token},
-                timeout=15,
-            )
-            if getattr(resp_comm, "status_code", 0) == 200:
-                logging.info(f"💬 [FB Top 3] 1º comentário com os 3 links publicado no post {post_id}!")
-            else:
-                logging.warning(
-                    f"📘 [FB Top 3] Falha ao comentar links ({getattr(resp_comm, 'status_code', 0)}): "
-                    f"{getattr(resp_comm, 'text', '')[:200]}"
-                )
-        except Exception as err_comm:
-            logging.warning(f"📘 [FB Top 3] Exceção ao comentar links do Top 3: {err_comm}")
-
+    publicar_comentario(post_id, page_token, comentario_links, espera=sleep_segundos, http_post=post_fn)
     return post_id
 
 
-def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, max_reels=1, max_stories=2):
+def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, max_reels=1, max_stories=2, registrar=None):
     """
     Gera criativos verticais 9:16 (1080x1920) com Pillow + ffmpeg e publica automaticamente
     como Facebook Reels (MP4 animado + link no 1º comentário) e Facebook Stories (card HD)
     na Página usando o mesmo FACEBOOK_PAGE_TOKEN (100% gratuito).
     """
-    page_token = os.getenv("FACEBOOK_PAGE_TOKEN")
-    if not page_token:
-        return 0, 0
-
     oportunidades = oportunidades_dict.get("oportunidades", [])
     if not oportunidades:
+        return 0, 0
+    page_id, page_token = resolver_pagina()
+    if not page_id:
         return 0, 0
 
     try:
@@ -2990,39 +2924,6 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
         )
     except Exception as imp_err:
         logging.warning(f"Módulo media_generator indisponível: {imp_err}")
-        return 0, 0
-
-    # Autentica na Página (mesma lógica do feed: converte User Token -> Page Token se necessário)
-    page_id = os.getenv("FACEBOOK_PAGE_ID")
-    try:
-        acc_resp = requests.get(
-            "https://graph.facebook.com/v21.0/me/accounts",
-            params={"fields": "id,name,access_token", "access_token": page_token},
-            timeout=12
-        )
-        if acc_resp.status_code == 200:
-            paginas = acc_resp.json().get("data", [])
-            if paginas:
-                escolhida = next((p for p in paginas if page_id and str(p.get("id")) == str(page_id)), paginas[0])
-                page_id = escolhida.get("id")
-                if escolhida.get("access_token"):
-                    page_token = escolhida["access_token"]
-    except Exception:
-        pass
-
-    if not page_id:
-        try:
-            me_resp = requests.get(
-                "https://graph.facebook.com/v21.0/me",
-                params={"fields": "id,name", "access_token": page_token},
-                timeout=12
-            )
-            if me_resp.status_code == 200:
-                page_id = me_resp.json().get("id")
-        except Exception:
-            return 0, 0
-
-    if not page_id:
         return 0, 0
 
     # Indexa imagens e preços antigos
@@ -3114,6 +3015,9 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                 logging.warning(f"Facebook Reels start falhou ({r_start.status_code}): {r_start.text}")
                 continue
             video_id = r_start.json().get("video_id")
+            if not video_id:
+                logging.warning("Facebook Reel sem video_id.")
+                continue
             upload_url = r_start.json().get("upload_url") or f"https://rupload.facebook.com/video-upload/v21.0/{video_id}"
 
             # Fase 2: Upload binário MP4
@@ -3146,24 +3050,18 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                 },
                 timeout=25
             )
-            if r_fin.status_code == 200:
-                reels_ok += 1
-                logging.info(f"🎬 Facebook Reel {reels_ok}/{max_reels} publicado com sucesso (video_id: {video_id})!")
-                if video_id and url_op:
-                    time.sleep(4)
-                    try:
-                        requests.post(
-                            f"https://graph.facebook.com/v21.0/{video_id}/comments",
-                            data={"message": f"🛒 Garanta a oferta aqui: {url_op}", "access_token": page_token},
-                            timeout=12
-                        )
-                    except Exception:
-                        pass
+            if r_fin.status_code == 200 and r_fin.json().get("success") is True:
+                logging.info("Facebook Reel criado (video_id=%s).", video_id)
+                if registrar:
+                    registrar(op, "facebook.reel")
+                mensagem = f"🛒 Garanta a oferta aqui: {url_op}" if url_op else ""
+                if publicar_comentario(video_id, page_token, mensagem, espera=4):
+                    reels_ok += 1
                 try:
                     import instagram_publisher
                     if instagram_publisher.ig_habilitado() and video_id:
                         legenda_ig = instagram_publisher.formatar_legenda_ig(op, preco_antigo=preco_antigo)
-                        instagram_publisher.espelhar_reel_fb_no_ig(
+                        ig_id = instagram_publisher.espelhar_reel_fb_no_ig(
                             video_id,
                             page_token,
                             legenda_ig,
@@ -3171,6 +3069,8 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                             thumb_offset=2500,
                             share_to_feed=True,
                         )
+                        if ig_id and registrar:
+                            registrar(op, "instagram.reel")
                 except Exception as ig_err:
                     logging.warning(f"⚠️ [IG Reel] Falha isolada ao espelhar Reel de oferta: {ig_err}")
             else:
@@ -3210,13 +3110,17 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                 data={"photo_id": photo_id, "access_token": page_token},
                 timeout=15
             )
-            if r_st.status_code == 200:
+            if r_st.status_code == 200 and r_st.json().get("success") is True:
+                if registrar:
+                    registrar(op, "facebook.story")
                 stories_ok += 1
                 logging.info(f"📱 Facebook Story {stories_ok}/{max_stories} publicado com sucesso!")
                 try:
                     import instagram_publisher
                     if instagram_publisher.ig_habilitado() and photo_id:
-                        instagram_publisher.espelhar_story_fb_no_ig(photo_id, page_token)
+                        ig_id = instagram_publisher.espelhar_story_fb_no_ig(photo_id, page_token)
+                        if ig_id and registrar:
+                            registrar(op, "instagram.story")
                         if idx < max_stories:
                             time.sleep(5)
                 except Exception as ig_err:
@@ -3293,7 +3197,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                     if deve_fb_top3:
                         try:
                             fb_top3_id = publicar_top3_noite_facebook(
-                                page_id, page_token, slides_paths, escolhidas_car
+                                page_id, page_token, slides_paths, escolhidas_car, registrar=registrar
                             )
                             if fb_top3_id:
                                 conn_meta = None
@@ -3317,6 +3221,9 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
                                 page_id, page_token, slides_paths, legenda_car
                             )
                             if car_id:
+                                if registrar:
+                                    for item in escolhidas_car:
+                                        registrar(item[0], "instagram.carrossel")
                                 conn_meta = None
                                 try:
                                     conn_meta = storage_db.conectar_db()
@@ -3333,7 +3240,7 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
     except Exception as car_err:
         logging.warning(f"⚠️ [Top 3 Noturno] Falha isolada no bloco Top 3: {car_err}")
 
-    logging.info(f"🎬📱 Finalizado Meta Vertical: {reels_ok}/{max_reels} Reels e {stories_ok}/{max_stories} Stories publicados!")
+    logging.info(f"🎬📱 Finalizado Meta Vertical: {reels_ok}/{max_reels} Reels com link confirmado e {stories_ok}/{max_stories} Stories publicados!")
     return reels_ok, stories_ok
 
 

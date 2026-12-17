@@ -46,6 +46,7 @@ except ImportError:
     TWEEPY_DISPONIVEL = False
 
 import storage_db
+from facebook_delivery import publicar_comentario, resolver_pagina as _resolver_facebook_page_auth
 
 FEEDS_PADRAO = [
     ("Adrenaline", "https://www.adrenaline.com.br/feed/"),
@@ -984,44 +985,6 @@ def parsear_resposta_editorial(raw_text, candidatos, ofertas_rodada=None, finish
     }
 
 
-def _resolver_facebook_page_auth():
-    """Resolve (page_id, page_token) convertendo User Token via /me/accounts se necessário."""
-    page_token = os.getenv("FACEBOOK_PAGE_TOKEN")
-    if not page_token:
-        return None, None
-
-    page_id = os.getenv("FACEBOOK_PAGE_ID")
-    try:
-        acc_r = requests.get(
-            "https://graph.facebook.com/v21.0/me/accounts",
-            params={"fields": "id,name,access_token", "access_token": page_token},
-            timeout=12,
-        )
-        if acc_r.status_code == 200:
-            paginas = acc_r.json().get("data", [])
-            if paginas:
-                esc = next((p for p in paginas if page_id and str(p.get("id")) == str(page_id)), paginas[0])
-                page_id = esc.get("id")
-                if esc.get("access_token"):
-                    page_token = esc["access_token"]
-    except Exception:
-        pass
-
-    if not page_id:
-        try:
-            me_r = requests.get(
-                "https://graph.facebook.com/v21.0/me",
-                params={"fields": "id", "access_token": page_token},
-                timeout=12,
-            )
-            if me_r.status_code == 200:
-                page_id = me_r.json().get("id")
-        except Exception:
-            return None, None
-
-    return page_id, page_token
-
-
 def publicar_editorial_x(texto_x):
     """Desativado por padrão (X_ENABLED=false) por ser conta pessoal."""
     if not _env_bool("X_ENABLED", default=False):
@@ -1126,6 +1089,9 @@ def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comen
                 dp = resp_photo.json()
                 photo_id_fb = dp.get("id")
                 post_id = dp.get("post_id") or photo_id_fb
+                if not post_id:
+                    logging.warning("Facebook: card editorial sem ID confirmado.")
+                    return False
                 logging.info(f"📘 Card 4:5 editorial publicado no Facebook Gamestore (post_id: {post_id})!")
                 if espelhar_ig:
                     try:
@@ -1135,10 +1101,14 @@ def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comen
                             instagram_publisher.espelhar_foto_fb_no_ig(photo_id_fb, page_token, legenda_ig)
                     except Exception as ig_err:
                         logging.warning(f"⚠️ [IG Feed Editorial] Falha isolada: {ig_err}")
+            elif 400 <= resp_photo.status_code < 500:
+                logging.warning("Facebook editorial /photos rejeitou a foto, tentando /feed.")
             else:
-                logging.warning(f"Facebook editorial /photos falhou ({resp_photo.status_code}), tentando /feed.")
-        except Exception as exc:
-            logging.warning(f"Erro ao subir card editorial no Facebook: {exc}")
+                logging.warning("Facebook editorial /photos sem confirmação.")
+                return False
+        except Exception:
+            logging.warning("Erro ao subir card editorial no Facebook.")
+            return False
 
     if not post_id:
         try:
@@ -1151,24 +1121,16 @@ def publicar_editorial_facebook(texto_facebook, card_path=None, url_oferta_comen
                 logging.warning(f"Facebook editorial /feed falhou ({resp_feed.status_code}): {resp_feed.text}")
                 return False
             post_id = resp_feed.json().get("id")
+            if not post_id:
+                logging.warning("Facebook: pauta editorial sem ID confirmado.")
+                return False
             logging.info(f"📘 Pauta editorial publicada no /feed Facebook (post_id: {post_id})!")
         except Exception as exc:
             logging.warning(f"Falha ao publicar editorial no Facebook: {exc}")
             return False
 
-    if post_id and url_oferta_comentario:
-        time.sleep(2)
-        try:
-            requests.post(
-                f"https://graph.facebook.com/v21.0/{post_id}/comments",
-                data={
-                    "message": f"🛒 Oferta relacionada citada na pauta: {url_oferta_comentario}",
-                    "access_token": page_token,
-                },
-                timeout=12,
-            )
-        except Exception:
-            pass
+    if url_oferta_comentario:
+        publicar_comentario(post_id, page_token, f"🛒 Oferta relacionada citada na pauta: {url_oferta_comentario}")
     return True
 
 
@@ -1190,6 +1152,8 @@ def publicar_reel_editorial_facebook(mp4_path, texto_facebook, url_oferta_coment
             logging.warning(f"Facebook Reel editorial start falhou ({r_start.status_code}): {r_start.text}")
             return False
         video_id = r_start.json().get("video_id")
+        if not video_id:
+            return False
         upload_url = r_start.json().get("upload_url") or f"https://rupload.facebook.com/video-upload/v21.0/{video_id}"
 
         with open(mp4_path, "rb") as f_mp4:
@@ -1219,21 +1183,12 @@ def publicar_reel_editorial_facebook(mp4_path, texto_facebook, url_oferta_coment
             },
             timeout=25,
         )
-        if r_fin.status_code == 200:
+        if r_fin.status_code == 200 and r_fin.json().get("success") is True:
             logging.info(f"🎬 Reel Editorial publicado no Facebook Gamestore (video_id: {video_id})!")
-            if video_id and url_oferta_comentario:
-                time.sleep(3)
-                try:
-                    requests.post(
-                        f"https://graph.facebook.com/v21.0/{video_id}/comments",
-                        data={
-                            "message": f"🛒 Oferta relacionada citada na pauta: {url_oferta_comentario}",
-                            "access_token": page_token,
-                        },
-                        timeout=12,
-                    )
-                except Exception:
-                    pass
+            if url_oferta_comentario:
+                publicar_comentario(
+                    video_id, page_token, f"🛒 Oferta relacionada citada na pauta: {url_oferta_comentario}", espera=3
+                )
             try:
                 import instagram_publisher
                 if instagram_publisher.ig_habilitado() and video_id:
