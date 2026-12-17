@@ -312,25 +312,25 @@ def registrar_postagens_lote(conn, itens):
     return count
 
 
-def carregar_skus_postados_recentes(conn, horas_validade=72, agora=None):
-    """Retorna {sku: ultimo_timestamp_iso} para itens postados dentro da janela de horas_validade."""
+def carregar_skus_postados_recentes(conn, horas_validade=72, agora=None, incluir_preco=False):
+    """Retorna o último envio por SKU na janela, como timestamp ou registro com preço."""
     ref_dt = agora if isinstance(agora, datetime) else datetime.now()
     limite = ref_dt - timedelta(hours=int(horas_validade))
     rows = conn.execute(
-        "SELECT sku, postado_em FROM historico_postados ORDER BY postado_em DESC"
-    ).fetchall()
-
+        """SELECT sku, postado_em, preco_postado FROM historico_postados
+           WHERE postado_em > ? ORDER BY postado_em DESC""",
+        (limite.isoformat(),),
+    )
     recentes = {}
     for row in rows:
-        sku = str(row["sku"])
-        ts_str = str(row["postado_em"])
+        sku = row["sku"]
+        if sku in recentes:
+            continue
         try:
-            ts_dt = datetime.fromisoformat(ts_str)
+            datetime.fromisoformat(row["postado_em"])
         except ValueError:
             continue
-        if ts_dt > limite:
-            if sku not in recentes or ts_str > recentes[sku]:
-                recentes[sku] = ts_str
+        recentes[sku] = dict(row) if incluir_preco else row["postado_em"]
     return recentes
 
 

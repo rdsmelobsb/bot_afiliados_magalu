@@ -164,7 +164,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         self.assertEqual(row_hoje_2["preco_min_dia"], 240.0)
         self.assertEqual(row_hoje_2["preco_ultimo"], 240.0)
 
-    def test_anti_repeticao_72h_fallback_e_persistencia_sqlite(self):
+    def test_anti_repeticao_72h_estoque_pequeno_e_persistencia_sqlite(self):
         # Grava 10 SKUs postados recentemente no SQLite
         skus_postados = [f"ML_ITEM_{i}" for i in range(10)]
         catalogo_30 = [
@@ -181,9 +181,9 @@ class TestRadar180dEParserGemini(unittest.TestCase):
         ativos = magalu_scrapper.carregar_historico_postados(horas_validade=72, conn=self.conn)
         self.assertEqual(len(ativos), 10)
 
-        # Com 30 produtos e 10 bloqueados -> sobram 20 (< 25) -> fallback mantém todos os 30
+        # A trava vale também quando sobram menos de 25 produtos.
         filtrado_30 = magalu_scrapper.aplicar_filtro_anti_repeticao_72h(catalogo_30, ativos, minimo_ineditos=25)
-        self.assertEqual(len(filtrado_30), 30)
+        self.assertEqual(len(filtrado_30), 20)
 
         # Com 40 produtos e 10 bloqueados -> sobram 30 (>= 25) -> filtra para 30 inéditos
         catalogo_40 = [

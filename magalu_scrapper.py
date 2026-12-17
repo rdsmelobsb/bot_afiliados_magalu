@@ -2084,7 +2084,7 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
         return False
 
 
-def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_produtos=None, intervalo_segundos=3, max_posts=10):
+def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_produtos=None, intervalo_segundos=3, max_posts=10, registrar=None):
     """
     Seleciona as Top `max_posts` oportunidades (priorizando mínima histórica e maior queda real)
     e dispara no canal do Telegram, retornando a lista de SKUs publicados para o histórico de 72h.
@@ -2154,6 +2154,8 @@ def disparar_canal_telegram(bot_token, chat_id, oportunidades_dict, df_todos_pro
             sucessos += 1
             if sku_real:
                 skus_postados.append(sku_real)
+                if registrar:
+                    registrar({**op, "sku_selecionado": sku_real}, "telegram")
 
         if i < len(oportunidades_selecionadas) - 1:
             time.sleep(intervalo_segundos)
@@ -2212,7 +2214,7 @@ def _env_bool_flag(nome, default=False):
     return str(val).strip().lower() in ("1", "true", "sim", "yes", "on")
 
 
-def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, intervalo_segundos=8):
+def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, intervalo_segundos=8, registrar=None):
     """
     Publica as melhores ofertas da rodada no X (Twitter) em MODO ECONÔMICO:
     foto JPEG + oferta sem URLs no texto (~US$ 0,015/post no Pay-Per-Use).
@@ -2315,7 +2317,12 @@ def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, 
                     logging.warning(f"Falha no upload de imagem para o X (postando sem foto): {media_err}")
 
         try:
-            client_v2.create_tweet(text=texto_tweet, media_ids=media_ids)
+            resposta = client_v2.create_tweet(text=texto_tweet, media_ids=media_ids)
+            if not (resposta.data or {}).get("id"):
+                logging.warning("X não confirmou o ID da publicação.")
+                continue
+            if registrar:
+                registrar(op, "x.feed")
             sucessos += 1
             logging.info(f"Tweet {sucessos}/{len(selecionadas)} publicado no X com sucesso!")
         except tweepy.TooManyRequests:
@@ -2376,7 +2383,7 @@ def formatar_texto_threads(oportunidade, preco_antigo=None):
     return texto[:495]
 
 
-def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, intervalo_segundos=6):
+def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, intervalo_segundos=6, registrar=None):
     """
     Publica as melhores ofertas da rodada no Threads via API oficial da Meta (100% gratuita).
     Desativado por padrão (THREADS_ENABLED=false).
@@ -2524,7 +2531,9 @@ def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, in
                 },
                 timeout=15
             )
-            if pub_resp.status_code == 200:
+            if pub_resp.status_code == 200 and pub_resp.json().get("id"):
+                if registrar:
+                    registrar(op, "threads.feed")
                 sucessos += 1
                 tipo = "foto" if usou_imagem else "texto+link"
                 logging.info(f"Threads {sucessos}/{len(selecionadas)} publicado ({tipo}) com sucesso!")
@@ -3247,6 +3256,26 @@ def disparar_facebook_reels_stories(oportunidades_dict, df_todos_produtos=None, 
 # --- 3.5. Controle de Histórico Anti-Repetição (72 horas via SQLite) ---
 
 
+def distribuir_ofertas(oportunidades_dict, df_produtos, conn_db):
+    """Persiste cada postagem ao ser criada. Totais de entrega são independentes."""
+    def registrar(op, canal):
+        with conn_db:
+            storage_db.registrar_postagem(
+                conn_db, sku=op["sku_selecionado"], loja=op.get("loja"),
+                preco_postado=op["preco_atual"], canal_resumo=canal,
+            )
+
+    canais = dict(oportunidades_dict=oportunidades_dict, df_todos_produtos=df_produtos, registrar=registrar)
+    skus_telegram = disparar_canal_telegram(
+        bot_token=os.getenv("TELEGRAM_BOT_TOKEN"), chat_id=os.getenv("TELEGRAM_CHAT_ID"), **canais
+    )
+    posts_x = disparar_x_twitter(**canais) or 0
+    posts_threads = disparar_threads(**canais) or 0
+    posts_facebook = disparar_facebook_page(**canais) or 0
+    disparar_facebook_reels_stories(**canais)
+    return skus_telegram, posts_x, posts_threads, posts_facebook
+
+
 def carregar_historico_postados(horas_validade=72, db_path=storage_db.DEFAULT_DB_PATH, conn=None):
     """Carrega SKUs postados recentemente direto do SQLite dentro da janela de horas_validade."""
     fechar_conn = conn is None
@@ -3254,12 +3283,9 @@ def carregar_historico_postados(horas_validade=72, db_path=storage_db.DEFAULT_DB
         conn = storage_db.conectar_db(db_path)
         storage_db.inicializar_db(conn)
     try:
-        ativo = storage_db.carregar_skus_postados_recentes(conn, horas_validade=horas_validade)
+        ativo = storage_db.carregar_skus_postados_recentes(conn, horas_validade=horas_validade, incluir_preco=True)
         logging.info(f"Histórico anti-repetição (SQLite) carregado: {len(ativo)} ofertas bloqueadas nas últimas {horas_validade}h.")
         return ativo
-    except Exception as e:
-        logging.warning(f"Não foi possível carregar histórico anti-repetição do SQLite: {e}")
-        return {}
     finally:
         if fechar_conn and conn is not None:
             conn.close()
@@ -3316,45 +3342,33 @@ def salvar_historico_postados(
             conn.close()
 
 
-def aplicar_filtro_anti_repeticao_72h(produtos, historico_postados, minimo_ineditos=25):
-    """
-    Remove produtos já postados nas últimas 72h apenas se restarem >= minimo_ineditos itens;
-    caso contrário, preserva o catálogo completo com rotação por jitter.
-    """
-    if not historico_postados:
+def aplicar_filtro_anti_repeticao_72h(produtos, historico_postados, minimo_ineditos=None):
+    """Trava global entre rodadas. O antigo mínimo de estoque é ignorado por compatibilidade."""
+    if not historico_postados or not len(produtos):
         return produtos
 
-    bloqueados = set(str(k) for k in historico_postados.keys())
-    if hasattr(produtos, "empty"):
-        if produtos.empty:
-            return produtos
-        total_bruto = len(produtos)
-        df_ineditos = produtos[~produtos["sku"].astype(str).isin(bloqueados)]
-        if len(df_ineditos) >= int(minimo_ineditos):
-            logging.info(
-                f"Filtro anti-repetição aplicado: {total_bruto - len(df_ineditos)} ofertas recentes ignoradas. "
-                f"Restaram {len(df_ineditos)} inéditas!"
-            )
-            return df_ineditos.copy()
-        logging.info(
-            f"Poucos produtos inéditos nesta rodada ({len(df_ineditos)} < {minimo_ineditos}); "
-            "mantendo catálogo completo com rotação por jitter."
-        )
-        return produtos
+    def elegivel(item):
+        sku = str(item.get("sku", "")).strip()
+        if sku not in historico_postados:
+            return True
+        ultimo = historico_postados[sku]
+        if not isinstance(ultimo, dict):
+            return False  # Histórico legado sem preço de comparação.
+        try:
+            # Compara em centavos para incluir exatamente 5% de queda.
+            anterior = round(float(ultimo["preco_postado"]) * 100)
+            atual = round(float(item["preco_atual"]) * 100)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False
+        return 0 < atual * 100 <= anterior * 95
 
-    lista = list(produtos or [])
-    ineditos = [p for p in lista if str(p.get("sku", "")) not in bloqueados]
-    if len(ineditos) >= int(minimo_ineditos):
-        logging.info(
-            f"Filtro anti-repetição aplicado: {len(lista) - len(ineditos)} ofertas recentes ignoradas. "
-            f"Restaram {len(ineditos)} inéditas!"
-        )
-        return ineditos
-    logging.info(
-        f"Poucos produtos inéditos nesta rodada ({len(ineditos)} < {minimo_ineditos}); "
-        "mantendo catálogo completo com rotação por jitter."
-    )
-    return lista
+    if hasattr(produtos, "iterrows"):
+        filtro = [elegivel(item) for item in produtos.to_dict(orient="records")]
+        resultado = produtos.loc[filtro].copy()
+    else:
+        resultado = [item for item in produtos if elegivel(item)]
+    logging.info("Filtro de 72h reteve %d de %d ofertas.", len(produtos) - len(resultado), len(produtos))
+    return resultado
 
 
 def calcular_desconto_efetivo(
@@ -3671,13 +3685,13 @@ def _executar_editorial_isolado(
 
 # --- 4. O Maestro da Orquestra (Bloco Principal Modificado) ---
 
-if __name__ == "__main__":
+def main(argv=None):
     import argparse
 
     cli_parser = argparse.ArgumentParser(add_help=False)
     cli_parser.add_argument("--run-editorial", action="store_true", help="Força execução do bloco editorial RSS")
     cli_parser.add_argument("--editorial-only", action="store_true", help="Executa apenas o bloco editorial RSS sem raspar lojas")
-    args_cli, _ = cli_parser.parse_known_args()
+    args_cli, _ = cli_parser.parse_known_args(argv)
 
     configurar_gemini(obrigatorio=True)
 
@@ -3697,7 +3711,7 @@ if __name__ == "__main__":
                 ofertas_selecionadas=[],
                 forcar_execucao=True,
             )
-            sys.exit(0)
+            return
 
         # Carrega histórico das últimas 72h (anti-repetição) direto do SQLite
         historico_postados = carregar_historico_postados(horas_validade=72, conn=conn_db)
@@ -3793,27 +3807,29 @@ if __name__ == "__main__":
         else:
             logging.info("🟠 Amazon Brasil desativada (AMAZON_ENABLED=false). Pulando coleta.")
 
-        if not all_dfs:
-            logging.error("Nenhum produto extraído de nenhuma das plataformas (possível bloqueio temporário de IP/WAF).")
+        # Impede que preços inválidos cheguem ao SQLite ou consumam cotas do ranking.
+        catalogo = indexar_candidatas(pd.concat(all_dfs, ignore_index=True)) if all_dfs else {}
+        if not catalogo:
+            logging.warning("Nenhum produto válido extraído. Preservando a vitrine.")
             _executar_editorial_isolado(
                 conn_db,
                 ofertas_selecionadas=[],
                 forcar_execucao=args_cli.run_editorial,
             )
-            sys.exit(0)
+            return
 
-        # Junta todas as tabelas e remove duplicatas por SKU
-        df_produtos = pd.concat(all_dfs, ignore_index=True).drop_duplicates(subset=["sku"])
+        df_produtos = pd.DataFrame(catalogo.values())
 
         # Atualiza o Radar de Queda Real de Preço (180d via SQLite) ANTES do filtro de 72h
         df_produtos = enriquecer_e_atualizar_historico_precos(df_produtos, conn=conn_db, dias=180)
 
-        # Filtra fora produtos já postados nas últimas 72h (fallback se < 25 inéditos)
-        df_produtos = aplicar_filtro_anti_repeticao_72h(
-            df_produtos, historico_postados, minimo_ineditos=25
-        )
+        df_produtos = aplicar_filtro_anti_repeticao_72h(df_produtos, historico_postados)
+        if df_produtos.empty:
+            logging.info("Nenhuma oferta elegível após a trava de 72h. Preservando a vitrine.")
+            _executar_editorial_isolado(conn_db, ofertas_selecionadas=[], forcar_execucao=args_cli.run_editorial)
+            return
 
-        logging.info(f"SUCESSO TOTAL! {len(df_produtos)} itens elegíveis de Magalu e Mercado Livre!")
+        logging.info("%d itens elegíveis após o filtro de 72h.", len(df_produtos))
 
         # Prepara o Score unificado Alpha-Profit (Radar 180d + Desconto Real % + Comissão ponderada + Sweet Spot + Jitter)
         jitter = [random.uniform(0, 8) for _ in range(len(df_produtos))]
@@ -3886,7 +3902,11 @@ if __name__ == "__main__":
         )
         oportunidades_dict = enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos)
 
-        # O envio de e-mail agora é garantido, independentemente da IA funcionar ou não.
+        if not oportunidades_dict.get("oportunidades"):
+            logging.warning("Nenhuma oferta válida após seleção. Preservando a vitrine.")
+            _executar_editorial_isolado(conn_db, ofertas_selecionadas=[], forcar_execucao=args_cli.run_editorial)
+            return
+
         enviar_email_oportunidades(
             email_disparo=os.getenv("EMAIL_USER"),
             senha=os.getenv("EMAIL_PASSWORD"),
@@ -3895,46 +3915,8 @@ if __name__ == "__main__":
             df_todos_produtos=df_produtos 
         )
 
-        # 🚀 DISPARO AUTOMÁTICO NO TELEGRAM (Top 10 por rodada — anti-fadiga)
-        skus_postados = disparar_canal_telegram(
-            bot_token=os.getenv("TELEGRAM_BOT_TOKEN"),
-            chat_id=os.getenv("TELEGRAM_CHAT_ID"),
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            intervalo_segundos=3,
-            max_posts=10
-        )
-
-        # 🐦 DISPARO AUTOMÁTICO NO X (Twitter) — Modo Econômico (Top 2 sem URL = ~US$ 0,015/post)
-        posts_x = disparar_x_twitter(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_posts=2,
-            intervalo_segundos=8
-        ) or 0
-
-        # 🧵 DISPARO AUTOMÁTICO NO THREADS (Meta) — 100% Gratuito (Top 5 com link direto + foto/preview)
-        posts_threads = disparar_threads(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_posts=5,
-            intervalo_segundos=6
-        ) or 0
-
-        # 📘 DISPARO AUTOMÁTICO NA PÁGINA DO FACEBOOK — 100% Gratuito (Top 1 oferta no Feed + link no 1º comentário; Giros e Top 3 em blocos próprios)
-        posts_facebook = disparar_facebook_page(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_posts=1,
-            intervalo_segundos=6
-        ) or 0
-
-        # 🎬📱 DISPARO AUTOMÁTICO DE REELS (1 MP4) + STORIES (2 Cards 9:16) NA PÁGINA DO FACEBOOK
-        reels_fb, stories_fb = disparar_facebook_reels_stories(
-            oportunidades_dict=oportunidades_dict,
-            df_todos_produtos=df_produtos,
-            max_reels=1,
-            max_stories=2
+        skus_postados, posts_x, posts_threads, posts_facebook = distribuir_ofertas(
+            oportunidades_dict, df_produtos, conn_db
         )
 
         # 🛍️ VITRINE VIVA (docs/ofertas.json) — sincroniza Link na Bio com o topo do Reel/Carrossel
@@ -3949,22 +3931,6 @@ if __name__ == "__main__":
             )
         except Exception as vit_err:
             logging.warning(f"⚠️ Falha isolada ao atualizar Vitrine Viva (docs/ofertas.json): {vit_err}")
-
-        # Atualiza o histórico de 72h no SQLite para que os próximos disparos tragam novidades
-        if skus_postados:
-            canais_usados = ["telegram"]
-            if posts_x:
-                canais_usados.append("x")
-            if posts_threads:
-                canais_usados.append("threads")
-            if posts_facebook:
-                canais_usados.append("facebook")
-            salvar_historico_postados(
-                skus_postados,
-                df_todos_produtos=df_produtos,
-                conn=conn_db,
-                canal_resumo=",".join(canais_usados),
-            )
 
         # 📰 BLOCO EDITORIAL RSS (100% isolado — falha aqui nunca impacta ofertas nem SQLite)
         _executar_editorial_isolado(
@@ -4010,4 +3976,8 @@ if __name__ == "__main__":
     finally:
         conn_db.close()
 
-    logging.info("Processo totalmente concluído! Confira seu e-mail, Telegram, X, Threads, Facebook e o Dashboard HTML.")
+    logging.info("Rodada encerrada. Consulte os resultados de entrega de cada canal.")
+
+
+if __name__ == "__main__":
+    main()
