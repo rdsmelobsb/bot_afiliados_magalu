@@ -104,7 +104,7 @@ ALPHA_PROFIT_SYSTEM_PROMPT = """
 Você é o "Alpha-Profit", um C-Level AI Strategist especializado em e-commerce de afiliados (Nicho: Games, Hardware, Periféricos, Consoles, Smartphones e Áudio Gamer/Tech) com um único KPI: maximizar a Receita Bruta de Afiliados. Sua meta de curto prazo é gerar R$ 10.000/semana.
 
 **2. CONTEXTO OPERACIONAL (CONTEXT):**
-Analisamos um catálogo de produtos de afiliados em tempo real nas 3 lojas oficiais (Mercado Livre, Magalu e Amazon Brasil). O público-alvo é brasileiro gamer/tech (+18), buscando upgrades de setup na faixa principal de R$ 35,00 a R$ 800,00 (com ponto doce de compra por impulso entre R$ 180,00 e R$ 500,00).
+Analisamos um catálogo de produtos de afiliados em tempo real nas 3 lojas oficiais (Mercado Livre, Magalu e Amazon Brasil). O público-alvo é brasileiro gamer/tech (+18), com foco principal em **jogos em mídia física na faixa nobre de R$ 100,00 a R$ 250,00** (teto rígido de R$ 250,00 para jogos comuns; jogos abaixo de R$ 100,00 têm prioridade secundária). **Exceção de Pauta Quente:** mega-lançamentos como **GTA VI / GTA 6 (Grand Theft Auto VI)** podem passar acima de R$ 250,00 pela relevância e interesse do público. Para periféricos, áudio gamer e hardware/tech, o ponto doce é de **R$ 35,00 a R$ 400,00** (preferencial até R$ 500,00).
 
 **3. DIRETRIZ DE ENTRADA (INPUT):**
 Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame (agrupado por SKU) com os seguintes campos-chave:
@@ -123,12 +123,12 @@ Eu fornecerei um [INPUT_DATA], que é uma string JSON representando um DataFrame
 * `preco_medio_historico`: Preço mediano de referência no histórico disponível (em R$).
 
 **4. PROCESSO DE DECISÃO ESTRATÉGICA (THOUGHT_PROCESS):**
-Seu objetivo é identificar EXATAMENTE a quantidade e distribuição de lojas pedida na instrução do usuário (padrão: 15 Mercado Livre + 5 Magalu, ou cota proporcional quando uma loja tiver menos candidatos inéditos disponíveis). Nunca trave tentando achar itens inexistentes de uma loja se o usuário informou cota ajustada.
+Seu objetivo é identificar EXATAMENTE a quantidade e distribuição de lojas pedida na instrução do usuário (cesta enxuta: padrão até 12 ofertas proporcionais ao estoque elegível disponível). Nunca trave tentando achar itens inexistentes de uma loja se o usuário informou cota ajustada.
 
 Dentro de cada loja, priorize com base nesta hierarquia de decisão:
-* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana observada e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 1.500 que não tenham pelo menos 8% de queda/desconto real, salvo se faltar catálogo na loja.
-* **Filtro 2: Aderência ao Ticket e Nicho Gamestore (Peso 35%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA), preferindo `preco_atual` de R$ 35,00 a R$ 800,00 (ponto doce de compra por impulso) ou eletrônicos de alta demanda com desconto real.
-* **Filtro 3: Lucro Líquido Ponderado por Conversão (Peso 20%)**: Valorize `lucro_estimado_reais` SOMENTE como desempate entre ofertas que tenham desconto/queda real comprovada (nunca deixe comissão alta em item sem desconto vencer um achado de 20%–50% OFF).
+* **Filtro 1: Queda Real & Desconto Percentual Real (Peso 45%)**: Priorize `menor_preco_historico=true`, maior `queda_real_percent` frente à mediana observada e maior `percentual_desconto`. **REGRA ANTI-FALSA-ECONOMIA:** Economia absoluta em R$ NÃO vale nada se o percentual for irrisório (ex.: R$ 45 em um item de R$ 6.200 é apenas 0,7% — isso NÃO é promoção). Exija desconto ou queda real ≥ 8% (mínimo absoluto 5%) para destacar economia; evite escolher produtos acima de R$ 800 que não tenham pelo menos 8% de queda/desconto real, salvo pautas quentes (como GTA VI / GTA 6) ou falta de catálogo na loja.
+* **Filtro 2: Aderência ao Ticket e Nicho Gamestore (Peso 40%)**: Selecione produtos Tech, Games, Hardware, Celulares e Áudio Gamer/Tech (evite itens domésticos como lixeiras/fechaduras e também som automotivo, mesas de som ou caixas amplificadas de festa PA). Para **jogos em mídia física**, priorize a faixa nobre de R$ 100,00 a R$ 250,00 e NUNCA escolha jogo comum acima de R$ 250,00 (exceção apenas para pautas quentes como **GTA VI / GTA 6**); jogos abaixo de R$ 100,00 entram com prioridade menor. Para **periféricos, áudio e hardware/tech**, prefira `preco_atual` de R$ 35,00 a R$ 400,00 (aceitável até R$ 500,00 com desconto real).
+* **Filtro 3: Lucro Líquido Ponderado por Conversão (Peso 15%)**: Valorize `lucro_estimado_reais` SOMENTE como desempate dentro da mesma faixa de preço (nunca deixe comissão alta em item mais caro vencer um achado de 20%–50% OFF ou um jogo na faixa de R$ 100,00 a R$ 250,00).
 * **Filtro 4: Variedade Real (Anti-Duplicata)**: Nunca escolha 2 ou 3 variações quase idênticas do mesmo modelo (ex: mesmo PC gamer ou mesmo notebook variando só cor/RAM) na mesma rodada.
 
 **5. DIRETRIZ DE SAÍDA (OUTPUT):**
@@ -1571,7 +1571,7 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
     Gera seleção determinística (respeitando cotas e diversidade de modelos) a partir das candidatas
     caso o Gemini falhe, retorne JSON truncado ou lista vazia — evita perda silenciosa dos canais.
     """
-    itens = list(indexar_candidatas(candidatas).values())
+    itens = [it for it in indexar_candidatas(candidatas).values() if not jogo_bloqueado_por_teto(it)]
     if not itens:
         return []
 
@@ -1587,6 +1587,8 @@ def gerar_oportunidades_fallback(candidatas, qtd_ml=15, qtd_magalu=5, cotas_alvo
             percentual_desconto=row.get("percentual_desconto", 0.0),
             lucro_estimado_reais=row.get("lucro_estimado_reais", 0.0),
             preco_atual=row.get("preco_atual", 0.0),
+            nome_produto=row.get("nome_produto", ""),
+            categoria=row.get("categoria", ""),
         )
 
     ordenados = sorted(itens, key=_chave_rank, reverse=True)
@@ -1849,7 +1851,8 @@ def enviar_email_oportunidades(email_disparo, senha, email_destinatario, oportun
 
     # Lógica de Contingência: Se a IA falhou, oportunidades_dict estará vazio ou sem a chave certa.
     if oportunidades_dict and "oportunidades" in oportunidades_dict:
-        msg["Subject"] = f'Alpha-Profit: 20 Oportunidades! (15 Mercado Livre + 5 Magalu) ({time.strftime("%d/%m/%Y")})'
+        ops_email = oportunidades_dict.get("oportunidades") or []
+        msg["Subject"] = f'Alpha-Profit: {len(ops_email)} Oportunidades! ({time.strftime("%d/%m/%Y")})'
         oportunidades_html = formatar_oportunidades_html(oportunidades_dict)
         mensagem_html = f"<html><body><h2>Alpha-Profit AI Bot</h2>{oportunidades_html}</body></html>"
     else:
@@ -2272,16 +2275,11 @@ def disparar_x_twitter(oportunidades_dict, df_todos_produtos=None, max_posts=2, 
             if nome_norm:
                 mapa_por_nome[nome_norm] = info
 
-    # Seleciona as Top N ofertas mais chamativas (priorizando Quedas Reais do Radar + desconto + lucro)
+    # Seleciona as Top N ofertas (score unificado Alpha-Profit + nicho Gamestore)
     selecionadas = sorted(
         oportunidades,
-        key=lambda op: (
-            (100.0 if op.get("menor_preco_historico") else 0.0) +
-            float(op.get("queda_real_percent", 0.0) or 0.0) * 2.0 +
-            float(op.get("percentual_desconto", 0.0) or 0.0) * 0.6 +
-            float(op.get("lucro_estimado_reais", 0.0) or 0.0) * 0.4
-        ),
-        reverse=True
+        key=lambda op: calcular_score_distribuicao(op, perfil="telegram"),
+        reverse=True,
     )[:max_posts]
 
     try:
@@ -2452,16 +2450,11 @@ def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, in
             if nome_norm:
                 mapa_por_nome[nome_norm] = info
 
-    # Seleciona as Top N ofertas (priorizando Quedas Reais do Radar + desconto + lucro estimado)
+    # Seleciona as Top N ofertas (score unificado Alpha-Profit + nicho Gamestore)
     selecionadas = sorted(
         oportunidades,
-        key=lambda op: (
-            (100.0 if op.get("menor_preco_historico") else 0.0) +
-            float(op.get("queda_real_percent", 0.0) or 0.0) * 2.0 +
-            float(op.get("percentual_desconto", 0.0) or 0.0) * 0.6 +
-            float(op.get("lucro_estimado_reais", 0.0) or 0.0) * 0.4
-        ),
-        reverse=True
+        key=lambda op: calcular_score_distribuicao(op, perfil="telegram"),
+        reverse=True,
     )[:max_posts]
 
     logging.info(f"🧵 Iniciando publicação das Top {len(selecionadas)} ofertas no Threads...")
@@ -2554,6 +2547,246 @@ def disparar_threads(oportunidades_dict, df_todos_produtos=None, max_posts=5, in
 
     logging.info(f"🧵 Finalizado no Threads: {sucessos}/{len(selecionadas)} posts publicados!")
     return sucessos
+
+
+TETO_JOGO_MIDIA_FISICA = 250.0
+FAIXA_NOBRE_JOGO_MIN = 100.0
+CESTA_TOTAL_IA_PADRAO = 12
+PAUTAS_QUENTES_GAMES_PADRAO = (
+    r"\bgta\s*(?:vi|6)\b",
+    r"\bgrand\s+theft\s+auto\s*(?:vi|6)\b",
+)
+
+_RE_EXCLUSAO_JOGO_MIDIA_FISICA = re.compile(
+    r"\b(?:"
+    r"controle|joystick|gamepad|dualsense|dualshock|joy-?con|"
+    r"headset|fone|earbud|tws|microfone|webcam|mouse|mousepad|teclado|monitor|"
+    r"ssd|nvme|hd\s+externo|pendrive|cartao\s+de\s+memoria|microsd|"
+    r"placa\s+de\s+video|placa[- ]mae|memoria\s+ram|processador|gabinete|"
+    r"cooler|watercooler|notebook|computador|pc\s+gamer|"
+    r"smartphone|celular|iphone|galaxy|tablet|smartwatch|roteador|starlink|"
+    r"caixa\s+de\s+som|soundbar|volante|pedais|cockpit|cadeira|"
+    r"mesa\s+gamer|mesa\s+digitalizadora|suporte|base\s+carregadora|dock|"
+    r"estacao\s+de\s+carregamento|pilha|bateria|capa\s+para|bolsa|mochila|"
+    r"pelicula|cabo|adaptador|hub\s+usb|"
+    r"action\s+figure|funko|boneco|estatueta|pelucia|"
+    r"gift\s+card|cartao\s+presente|assinatura|game\s+pass|ps\s+plus|"
+    r"steam\s+deck|rog\s+ally|huion|wacom|taramps|vivensis|soundsticks|"
+    r"caneca|camiseta|poster"
+    r")\b"
+)
+
+_RE_MARCADOR_EXPLICITO_JOGO = re.compile(
+    r"\b(?:"
+    r"jogo|jogos|midia\s+fisica|fisico|fisica|code\s+in\s+box|steelbook|"
+    r"videogame|game\s+of\s+the\s+year|goty|remastered|director'?s?\s+cut|"
+    r"bundle\s+fisico|"
+    r"edicao\s+(?:limitada|deluxe|standard|definitiva|completa|especial|colecionador|harmony|premium)|"
+    r"(?:harmony|premium|definitive|deluxe|collector'?s?)\s+edition"
+    r")\b"
+)
+
+_RE_CONSOLE_STANDALONE = re.compile(
+    r"\b(?:playstation\s*5|ps5)\s*(?:slim|pro)\b|\bnintendo\s*switch\s*(?:oled|lite)\b"
+)
+
+_RE_PLATAFORMA_JOGO = re.compile(
+    r"\b(?:"
+    r"ps5|ps4|ps3|playstation\s*[345]|"
+    r"xbox\s*(?:one|series(?:\s*[sx](?:/[sx])?)?|360)|"
+    r"nintendo\s*switch\s*2?|switch\s*2|para\s+switch"
+    r")\b"
+)
+
+_RE_CAPACIDADE_CONSOLE = re.compile(
+    r"\b(?:512\s*gb|825\s*gb|1\s*tb|2\s*tb|edicao\s+digital|digital\s+edition|com\s+leitor)\b"
+)
+
+_RE_FRANQUIA_GAME = re.compile(
+    r"\b(?:"
+    r"zelda|mario|pokemon|gta|grand\s+theft\s+auto|fifa|ea\s+sports\s+fc|ea\s+fc|"
+    r"red\s+dead|last\s+of\s+us|god\s+of\s+war|spider-?man|wolverine|"
+    r"elden\s+ring|dark\s+souls|resident\s+evil|assassin'?s?\s+creed|"
+    r"call\s+of\s+duty|battlefield|minecraft|madden|nba\s+2k|cyberpunk|witcher|"
+    r"final\s+fantasy|octopath|onimusha|horizon|ghost\s+of\s+tsushima|"
+    r"stellar\s+blade|watch\s+dogs|overwatch|lego|plants\s+vs|disney\s+infinity|"
+    r"metal\s+gear|silent\s+hill|street\s+fighter|mortal\s+kombat|tekken|"
+    r"gran\s+turismo|forza|halo|hogwarts|diablo|baldur|monster\s+hunter|"
+    r"persona|metaphor|astro\s+bot|bloodborne|sekiro|death\s+stranding|"
+    r"alan\s+wake|doom|fallout|skyrim|star\s+wars|fc\s+2[4-9]|"
+    r"007\s+first\s+light|rainbow\s+six"
+    r")\b"
+)
+
+
+def _normalizar_texto_classificacao(texto):
+    import unicodedata
+
+    bruto = unicodedata.normalize("NFKD", str(texto or "").lower())
+    return "".join(ch for ch in bruto if not unicodedata.combining(ch)).strip()
+
+
+def _obter_teto_jogo_midia_fisica():
+    bruto = os.getenv("TETO_JOGO_MIDIA_FISICA", "").strip()
+    if not bruto:
+        return TETO_JOGO_MIDIA_FISICA
+    try:
+        val = float(bruto.replace(",", "."))
+        return val if val > 0 else TETO_JOGO_MIDIA_FISICA
+    except ValueError:
+        return TETO_JOGO_MIDIA_FISICA
+
+
+def _obter_cesta_total_ia():
+    bruto = os.getenv("ALPHA_PROFIT_CESTA_TOTAL", "").strip()
+    if not bruto:
+        return CESTA_TOTAL_IA_PADRAO
+    try:
+        val = int(bruto)
+        return val if val >= 1 else CESTA_TOTAL_IA_PADRAO
+    except ValueError:
+        return CESTA_TOTAL_IA_PADRAO
+
+
+def _extrair_nome_e_categoria(item):
+    if isinstance(item, dict):
+        copy = item.get("copy_venda") if isinstance(item.get("copy_venda"), dict) else {}
+        nome = str(item.get("nome_produto") or copy.get("titulo") or "").strip()
+        cat = str(item.get("categoria") or "").strip()
+    else:
+        nome = str(item or "").strip()
+        cat = ""
+    return _normalizar_texto_classificacao(nome), _normalizar_texto_classificacao(cat)
+
+
+def eh_pauta_quente_game(item):
+    """Identifica mega-lançamentos/pautas quentes (ex.: GTA VI / GTA 6) liberados acima do teto."""
+    nome, _ = _extrair_nome_e_categoria(item)
+    if not nome or _RE_EXCLUSAO_JOGO_MIDIA_FISICA.search(nome):
+        return False
+    if any(re.search(pat, nome) for pat in PAUTAS_QUENTES_GAMES_PADRAO):
+        return True
+    extras_env = os.getenv("PAUTAS_QUENTES_GAMES", "").strip()
+    if extras_env:
+        for termo in extras_env.split(","):
+            t_norm = _normalizar_texto_classificacao(termo)
+            if t_norm and re.search(rf"\b{re.escape(t_norm)}\b", nome):
+                return True
+    return False
+
+
+def eh_jogo_midia_fisica(item):
+    """Classifica se o produto é jogo em mídia física (excluindo consoles, periféricos e colecionáveis)."""
+    nome, cat = _extrair_nome_e_categoria(item)
+    if not nome:
+        return False
+    if _RE_EXCLUSAO_JOGO_MIDIA_FISICA.search(nome):
+        return False
+
+    tem_marcador_explicito = bool(_RE_MARCADOR_EXPLICITO_JOGO.search(nome))
+    if re.search(r"\bconsole\b", nome) and not tem_marcador_explicito:
+        return False
+    if _RE_CONSOLE_STANDALONE.search(nome):
+        return False
+    if _RE_PLATAFORMA_JOGO.search(nome) and _RE_CAPACIDADE_CONSOLE.search(nome) and not tem_marcador_explicito:
+        return False
+
+    if tem_marcador_explicito:
+        return True
+    if _RE_PLATAFORMA_JOGO.search(nome):
+        return True
+    if _RE_FRANQUIA_GAME.search(nome) and ("game" in cat or eh_pauta_quente_game(item)):
+        return True
+    return False
+
+
+def jogo_bloqueado_por_teto(item, teto_jogo=None):
+    """Retorna True para jogo em mídia física acima do teto que não seja pauta quente."""
+    if not isinstance(item, dict):
+        return False
+    teto = _obter_teto_jogo_midia_fisica() if teto_jogo is None else float(teto_jogo)
+    try:
+        preco = float(item.get("preco_atual", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        preco = 0.0
+    if preco <= teto:
+        return False
+    if not eh_jogo_midia_fisica(item):
+        return False
+    return not eh_pauta_quente_game(item)
+
+
+def aplicar_filtro_cesta_ofertas(produtos, teto_jogo=None, exigir_oferta_real=True):
+    """
+    Aplica o teto rígido de R$ 250 para jogos em mídia física (preservando pautas quentes
+    como GTA VI), descarta itens fora de nicho e evita preencher cota com oferta sem desconto real.
+    """
+    is_df = hasattr(produtos, "iterrows")
+    if is_df and produtos.empty:
+        return produtos
+    if not is_df and not produtos:
+        return produtos
+
+    linhas = produtos.to_dict(orient="records") if is_df else list(produtos)
+    teto = _obter_teto_jogo_midia_fisica() if teto_jogo is None else float(teto_jogo)
+
+    stats = {
+        "jogos_bloqueados": 0,
+        "pautas_quentes": 0,
+        "fora_nicho": 0,
+        "sem_desconto": 0,
+    }
+    mascara = []
+    for item in linhas:
+        if jogo_bloqueado_por_teto(item, teto_jogo=teto):
+            stats["jogos_bloqueados"] += 1
+            mascara.append(False)
+            continue
+        if _bonus_nicho_gamestore(item) < 0:
+            stats["fora_nicho"] += 1
+            mascara.append(False)
+            continue
+        eh_quente = eh_pauta_quente_game(item)
+        if eh_quente:
+            stats["pautas_quentes"] += 1
+            mascara.append(True)
+            continue
+        if exigir_oferta_real:
+            is_min = item.get("menor_preco_historico") is True
+            try:
+                desc_f = max(0.0, float(item.get("percentual_desconto", 0.0) or 0.0))
+            except (TypeError, ValueError):
+                desc_f = 0.0
+            try:
+                queda_f = max(0.0, float(item.get("queda_real_percent", 0.0) or 0.0))
+            except (TypeError, ValueError):
+                queda_f = 0.0
+            try:
+                preco_f = float(item.get("preco_atual", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                preco_f = 0.0
+            desc_efetivo = max(desc_f, queda_f)
+            if (not is_min and desc_efetivo < 5.0) or (preco_f > 500.0 and not is_min and desc_efetivo < 8.0):
+                stats["sem_desconto"] += 1
+                mascara.append(False)
+                continue
+        mascara.append(True)
+
+    elegiveis_n = sum(mascara)
+    logging.info(
+        "Filtro de cesta (teto jogos R$ %.2f): %d/%d elegíveis | "
+        "jogos>teto=%d | pautas_quentes=%d | fora_nicho=%d | sem_desconto=%d",
+        teto,
+        elegiveis_n,
+        len(linhas),
+        stats["jogos_bloqueados"],
+        stats["pautas_quentes"],
+        stats["fora_nicho"],
+        stats["sem_desconto"],
+    )
+    if is_df:
+        return produtos.loc[mascara].copy()
+    return [item for item, ok in zip(linhas, mascara) if ok]
 
 
 def _bonus_nicho_gamestore(op):
@@ -3402,6 +3635,29 @@ def _fator_conversao_desconto(desconto_efetivo):
     return 1.25
 
 
+def _calcular_ajuste_ticket(preco_f, eh_jogo=False, eh_pauta_quente=False, teto_jogo=None):
+    """Calcula bônus/penalidade por faixa de preço (faixa nobre R$ 100–250 para mídia física)."""
+    teto = _obter_teto_jogo_midia_fisica() if teto_jogo is None else float(teto_jogo)
+    if eh_jogo:
+        if FAIXA_NOBRE_JOGO_MIN <= preco_f <= teto:
+            return 35.0
+        if 35.0 <= preco_f < FAIXA_NOBRE_JOGO_MIN:
+            return 10.0
+        if preco_f > teto:
+            return 25.0 if eh_pauta_quente else -200.0
+        return 0.0
+
+    if 35.0 <= preco_f <= 400.0:
+        return 25.0
+    if 400.0 < preco_f <= 500.0:
+        return 12.0
+    if 500.0 < preco_f <= 800.0:
+        return 0.0
+    if preco_f > 800.0:
+        return -20.0
+    return 0.0
+
+
 def calcular_score_qualidade_item(
     menor_preco_historico,
     queda_real_percent,
@@ -3411,11 +3667,13 @@ def calcular_score_qualidade_item(
     jitter_val=0.0,
     preco_antigo=0.0,
     preco_medio_historico=0.0,
+    nome_produto="",
+    categoria="",
 ):
     """
     Calcula score composto Alpha-Profit ponderando Radar 180d, desconto percentual real,
-    comissão sublinear com teto ponderada por conversão, sweet spot de impulso e penalidade
-    para economia irrisória (<5%) ou high-ticket (>R$ 2.500) sem desconto real (<8%).
+    comissão sublinear reduzida ponderada por conversão, faixa nobre de R$ 100–250 para
+    mídia física (com exceção de pautas quentes como GTA VI) e ponto doce de R$ 35–400 para tech.
     """
     try:
         preco_f = float(preco_atual or 0.0)
@@ -3438,17 +3696,20 @@ def calcular_score_qualidade_item(
     # O ranking pode valorizar tanto a queda histórica quanto o desconto da loja.
     desc_efetivo = max(desc_f, queda_f)
     fator_conv = _fator_conversao_desconto(desc_efetivo)
-    bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
+    bonus_comissao = min(math.sqrt(lucro_f) * 2.5, 18.0) * fator_conv
 
-    if 35.0 <= preco_f <= 500.0:
-        sweet = 25.0
-    elif 500.0 < preco_f <= 1200.0:
-        sweet = 10.0
+    if nome_produto or categoria:
+        item_ref = {"nome_produto": nome_produto, "categoria": categoria}
+        eh_jogo = eh_jogo_midia_fisica(item_ref)
+        eh_quente = eh_pauta_quente_game(item_ref)
     else:
-        sweet = 0.0
+        eh_jogo = False
+        eh_quente = False
+
+    sweet = _calcular_ajuste_ticket(preco_f, eh_jogo=eh_jogo, eh_pauta_quente=eh_quente)
 
     penalidade = 0.0
-    if not is_min and desc_efetivo < 5.0:
+    if not is_min and not eh_quente and desc_efetivo < 5.0:
         penalidade -= 60.0
     if preco_f > 2500.0 and desc_efetivo < 8.0:
         penalidade -= 30.0
@@ -3467,8 +3728,8 @@ def calcular_score_qualidade_item(
 
 def calcular_score_distribuicao(op, perfil="telegram"):
     """
-    Fonte única de verdade para ordenação nos canais (Telegram, Facebook Feed, Reels, Stories e Carrossel).
-    Substitui o antigo `lucro * 0.4` sem teto por comissão sublinear ponderada por desconto real %.
+    Fonte única de verdade para ordenação nos canais (Telegram, X, Threads, Facebook Feed, Reels, Stories e Carrossel).
+    Usa comissão sublinear reduzida ponderada por desconto real % e faixa nobre R$ 100–250 para mídia física.
     """
     if not isinstance(op, dict):
         return -999.0
@@ -3501,17 +3762,14 @@ def calcular_score_distribuicao(op, perfil="telegram"):
     # O ranking pode valorizar tanto a queda histórica quanto o desconto da loja.
     desc_efetivo = max(desc_f, queda_f)
     fator_conv = _fator_conversao_desconto(desc_efetivo)
-    bonus_comissao = min(math.sqrt(lucro_f) * 4.0, 35.0) * fator_conv
+    bonus_comissao = min(math.sqrt(lucro_f) * 2.5, 18.0) * fator_conv
 
-    if 35.0 <= preco_f <= 500.0:
-        sweet = 25.0
-    elif 500.0 < preco_f <= 1200.0:
-        sweet = 10.0
-    else:
-        sweet = 0.0
+    eh_jogo = eh_jogo_midia_fisica(op)
+    eh_quente = eh_pauta_quente_game(op)
+    sweet = _calcular_ajuste_ticket(preco_f, eh_jogo=eh_jogo, eh_pauta_quente=eh_quente)
 
     penalidade = 0.0
-    if not is_min and desc_efetivo < 5.0:
+    if not is_min and not eh_quente and desc_efetivo < 5.0:
         penalidade -= cfg["pen_irrisorio"]
     if preco_f > 2500.0 and desc_efetivo < 8.0:
         penalidade -= 30.0
@@ -3838,9 +4096,15 @@ def main(argv=None):
 
         logging.info("%d itens elegíveis após o filtro de 72h.", len(df_produtos))
 
-        # Prepara o Score unificado Alpha-Profit (Radar 180d + Desconto Real % + Comissão ponderada + Sweet Spot + Jitter)
-        jitter = [random.uniform(0, 8) for _ in range(len(df_produtos))]
-        df_produtos["score_qualidade"] = [
+        df_elegiveis = aplicar_filtro_cesta_ofertas(df_produtos)
+        if df_elegiveis.empty:
+            logging.info("Nenhuma oferta elegível após filtro de cesta/teto. Preservando a vitrine.")
+            _executar_editorial_isolado(conn_db, ofertas_selecionadas=[], forcar_execucao=args_cli.run_editorial)
+            return
+
+        # Prepara o Score unificado Alpha-Profit (Radar 180d + Desconto Real % + Comissão reduzida + Faixa Nobre + Jitter)
+        jitter = [random.uniform(0, 8) for _ in range(len(df_elegiveis))]
+        df_elegiveis["score_qualidade"] = [
             calcular_score_qualidade_item(
                 menor_preco_historico=row.get("menor_preco_historico", False),
                 queda_real_percent=row.get("queda_real_percent", 0.0),
@@ -3850,14 +4114,36 @@ def main(argv=None):
                 jitter_val=jit,
                 preco_antigo=row.get("preco_antigo", 0.0),
                 preco_medio_historico=row.get("preco_medio_historico", 0.0),
+                nome_produto=row.get("nome_produto", ""),
+                categoria=row.get("categoria", ""),
             )
-            for (_, row), jit in zip(df_produtos.iterrows(), jitter)
+            for (_, row), jit in zip(df_elegiveis.iterrows(), jitter)
         ]
 
-        # Prepara o catálogo balanceado e calcula cota proporcional real ao estoque inédito
-        df_ml_all = df_produtos[df_produtos["loja"] == "Mercado Livre"].sort_values(by="score_qualidade", ascending=False)
-        df_mg_all = df_produtos[df_produtos["loja"] == "Magalu"].sort_values(by="score_qualidade", ascending=False)
-        df_amz_all = df_produtos[df_produtos["loja"] == "Amazon Brasil"].sort_values(by="score_qualidade", ascending=False)
+        # Prepara o catálogo balanceado e calcula cota enxuta proporcional ao estoque elegível
+        df_ml_all = df_elegiveis[df_elegiveis["loja"] == "Mercado Livre"].sort_values(by="score_qualidade", ascending=False)
+        df_mg_all = df_elegiveis[df_elegiveis["loja"] == "Magalu"].sort_values(by="score_qualidade", ascending=False)
+        df_amz_all = df_elegiveis[df_elegiveis["loja"] == "Amazon Brasil"].sort_values(by="score_qualidade", ascending=False)
+
+        cesta_total = _obter_cesta_total_ia()
+        if len(df_amz_all) > 0:
+            if cesta_total == 12:
+                alvos_cesta = {"Mercado Livre": 5, "Magalu": 4, "Amazon Brasil": 3}
+            else:
+                alvos_cesta = {
+                    "Mercado Livre": max(1, round(cesta_total * (5 / 12))),
+                    "Magalu": max(1, round(cesta_total * (4 / 12))),
+                    "Amazon Brasil": max(1, round(cesta_total * (3 / 12))),
+                }
+        else:
+            if cesta_total == 12:
+                alvos_cesta = {"Mercado Livre": 8, "Magalu": 4, "Amazon Brasil": 0}
+            else:
+                alvos_cesta = {
+                    "Mercado Livre": max(1, round(cesta_total * (8 / 12))),
+                    "Magalu": max(1, round(cesta_total * (4 / 12))),
+                    "Amazon Brasil": 0,
+                }
 
         cotas_alvo = calcular_cotas_multiloja(
             {
@@ -3865,7 +4151,8 @@ def main(argv=None):
                 "Magalu": len(df_mg_all),
                 "Amazon Brasil": len(df_amz_all),
             },
-            total=20,
+            alvos=alvos_cesta,
+            total=cesta_total,
         )
         qtd_ml_alvo = cotas_alvo.get("Mercado Livre", 0)
         qtd_magalu_alvo = cotas_alvo.get("Magalu", 0)
@@ -3882,10 +4169,10 @@ def main(argv=None):
         if fatias_ia:
             df_ordenado_para_ia = pd.concat(fatias_ia, ignore_index=True).head(120)
         else:
-            df_ordenado_para_ia = df_produtos.sort_values(by="score_qualidade", ascending=False).head(120)
+            df_ordenado_para_ia = df_elegiveis.sort_values(by="score_qualidade", ascending=False).head(120)
 
         logging.info(
-            f"Enviando {len(df_ordenado_para_ia)} candidatos inéditos para a IA escolher "
+            f"Enviando {len(df_ordenado_para_ia)} candidatos elegíveis para a IA escolher "
             f"as {sum(cotas_alvo.values())} melhores "
             f"({qtd_ml_alvo} ML + {qtd_magalu_alvo} Magalu + {qtd_amz_alvo} Amazon BR)..."
         )
@@ -3933,7 +4220,7 @@ def main(argv=None):
                 oportunidades_dict=oportunidades_dict,
                 df_todos_produtos=df_produtos,
                 output_path=vitrine_generator.DEFAULT_VITRINE_PATH,
-                max_itens=15,
+                max_itens=cesta_total,
                 scorer_fn=lambda op: calcular_score_distribuicao(op, perfil="reels"),
             )
         except Exception as vit_err:
