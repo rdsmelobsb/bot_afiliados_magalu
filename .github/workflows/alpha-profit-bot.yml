@@ -174,7 +174,12 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/ofertas.json
+          # Grava as ofertas também no HTML (buscadores e IAs sem JavaScript). Falha aqui não impede o JSON.
+          if ! python vitrine_html.py; then
+            echo "⚠️ Falha não bloqueante ao gravar as ofertas em docs/index.html; publicando só o JSON."
+            git checkout -- docs/index.html docs/sitemap.xml docs/llms.txt
+          fi
+          git add docs/ofertas.json docs/index.html docs/sitemap.xml docs/llms.txt
           git commit -m "chore(vitrine): atualizar achados do dia (${TOTAL_VITRINE} ofertas) [skip ci]"
           if ! git pull --rebase --autostash origin main; then
             git rebase --abort || true
