@@ -125,6 +125,7 @@ jobs:
           IG_EDITORIAL_REEL_SHARE_TO_FEED: 'false'
           REEL_LIGHT_ALTERNATION: 'true'
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          MAGALU_MAX_PAGES: '10' # páginas por vitrine (são 5 vitrines, ~4s por página)
           AMAZON_ENABLED: 'true'
           AMAZON_ASSOCIATE_TAG: ${{ secrets.AMAZON_ASSOCIATE_TAG }}
           FACEBOOK_MAX_POSTS: '1'
