@@ -8,7 +8,7 @@
       name="description"
       content="Ofertas e promoções de games, PC gamer e periféricos com histórico de até 180 dias no Mercado Livre, Magalu e Amazon Brasil. Canal grátis no Telegram."
     />
-    <meta name="theme-color" content="#0A0B0E" />
+    <meta name="theme-color" content="#D6005F" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Gamestore" />
     <meta property="og:locale" content="pt_BR" />
@@ -34,12 +34,8 @@
       title="Sitemap"
       href="./sitemap.xml"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Chakra+Petch:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="./assets/fonts/bowlby-one-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/sofia-sans-extra-condensed-italic-latin.woff2" as="font" type="font/woff2" crossorigin />
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-BW7D7MRDVE"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -50,1024 +46,606 @@
       gtag("config", "G-BW7D7MRDVE");
     </script>
     <style>
+      @font-face {
+        font-family: "Bowlby One";
+        src: url("./assets/fonts/bowlby-one-latin.woff2") format("woff2");
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Sofia Sans Extra Condensed";
+        src: url("./assets/fonts/sofia-sans-extra-condensed-italic-latin.woff2") format("woff2");
+        font-weight: 700 1000;
+        font-style: italic;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Sofia Sans";
+        src: url("./assets/fonts/sofia-sans-latin.woff2") format("woff2");
+        font-weight: 400 800;
+        font-display: swap;
+      }
+
       :root {
-        --bg-obsidian: #0A0B0E;
-        --surface-card: #13161D;
-        --surface-card-hover: #1A1F2B;
-        --surface-input: #0E1117;
-        --border: rgba(255, 255, 255, 0.10);
-        --border-strong: rgba(255, 255, 255, 0.18);
-        --text-primary: #F5F7FA;
-        --text-muted: #9AA3B2;
-        --accent-volt: #D9FF00;
-        --accent-volt-hover: #E5FF4D;
-        --accent-emerald: #22C55E;
-        --accent-danger: #EF4444;
-        --accent-ml: #FFE600;
-        --accent-amazon: #FF9900;
-        --accent-magalu: #38BDF8;
-        --accent-fb: #4F8CFF;
-        --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
-        --font-body: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
-        --radius-card: 16px;
-        --radius-pill: 8px;
+        --capa: #D6005F;
+        --tinta: #1D0B36;
+        --tinta-2: #57466F;
+        --papel: #FFFFFF;
+        --selo: #1FE0C4;
+        --ml: #FFE600;
+        --amazon: #FF9F1A;
+        --magalu: #45B0FF;
+        --facebook: #A9BCFF;
+        --secao: var(--capa);
+        --secao-texto: #FFFFFF;
+        --pagina: #FFFFFF;
+        --logotipo: "Bowlby One", "Arial Black", sans-serif;
+        --chamada: "Sofia Sans Extra Condensed", "Arial Narrow", sans-serif;
+        --texto: "Sofia Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --margem: clamp(16px, 4vw, 56px);
+        --saida: cubic-bezier(0.16, 1, 0.3, 1);
+        accent-color: var(--capa);
       }
 
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-      }
+      body[data-secao="mercadolivre"] { --secao: var(--ml); --secao-texto: var(--tinta); --pagina: #FFFBD1; }
+      body[data-secao="amazon"] { --secao: var(--amazon); --secao-texto: var(--tinta); --pagina: #FFF0D9; }
+      body[data-secao="magalu"] { --secao: var(--magalu); --secao-texto: var(--tinta); --pagina: #E1F2FF; }
+      body[data-secao="minima"] { --secao: var(--selo); --secao-texto: var(--tinta); --pagina: #DCFBF5; }
 
-      html,
-      body {
-        min-height: 100%;
-        background-color: var(--bg-obsidian);
-        color: var(--text-primary);
-        font-family: var(--font-body);
-        -webkit-font-smoothing: antialiased;
-        overflow-x: hidden;
-      }
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+      html { background: var(--capa); scroll-padding-top: 130px; -webkit-text-size-adjust: 100%; }
 
       body {
-        position: relative;
-        background-image:
-          linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-        background-size: 54px 54px;
-      }
-
-      .top-stripe {
-        width: 100%;
-        height: 4px;
-        background: var(--accent-volt);
-      }
-
-      .page-wrap {
-        width: 100%;
-        max-width: 540px;
-        margin: 0 auto;
-        padding: 18px 16px 40px;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-
-      .masthead {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--border);
-        font-family: var(--font-display);
-        font-size: 14px;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--text-muted);
-      }
-
-      .masthead-brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--text-primary);
-      }
-
-      .masthead-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 2px;
-        background: var(--accent-volt);
-        flex-shrink: 0;
-      }
-
-      .masthead-time {
-        font-variant-numeric: tabular-nums;
-        color: var(--accent-volt);
-      }
-
-      .hero {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        padding-top: 2px;
-      }
-
-      .avatar-ring {
-        width: 72px;
-        height: 72px;
-        border-radius: 50%;
-        padding: 2px;
-        background: linear-gradient(135deg, var(--accent-volt), var(--accent-magalu));
-        flex-shrink: 0;
-      }
-
-      .avatar-img {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        object-fit: cover;
-        display: block;
-        background: var(--surface-card);
-      }
-
-      .hero-text {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        min-width: 0;
-      }
-
-      .hero-title {
-        font-family: var(--font-display);
-        font-size: 30px;
-        font-weight: 900;
-        line-height: 1;
-        letter-spacing: 0.02em;
-        text-transform: uppercase;
-      }
-
-      .hero-handle {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--accent-volt);
-      }
-
-      .hero-desc {
-        margin-top: 3px;
-        font-size: 12.5px;
-        line-height: 1.38;
-        color: var(--text-muted);
-      }
-
-      .facts-strip {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 8px;
-        margin-top: 14px;
-      }
-
-      .fact-box {
-        background: var(--surface-card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 9px 8px;
-        text-align: center;
-      }
-
-      .fact-value {
-        display: block;
-        font-family: var(--font-display);
+        background: var(--papel);
+        color: var(--tinta);
+        font-family: var(--texto);
         font-size: 17px;
-        font-weight: 800;
-        line-height: 1.1;
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .fact-label {
-        display: block;
-        margin-top: 3px;
-        font-size: 11px;
-        font-weight: 500;
-        color: var(--text-muted);
-      }
-
-      .telegram-hero-wrap {
-        margin-top: 14px;
-      }
-
-      .section-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin-top: 22px;
-        margin-bottom: 10px;
-      }
-
-      .section-title {
-        font-family: var(--font-display);
-        font-size: 22px;
-        font-weight: 900;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: var(--text-primary);
-      }
-
-      .section-meta {
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--accent-volt);
-        background: rgba(217, 255, 0, 0.09);
-        border: 1px solid rgba(217, 255, 0, 0.25);
-        border-radius: 999px;
-        padding: 3px 10px;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-
-      /* Vitrine Viva */
-      .vitrine-controls {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        margin-bottom: 12px;
-      }
-
-      .vitrine-search {
-        width: 100%;
-        min-height: 44px;
-        padding: 10px 14px;
-        border-radius: 12px;
-        border: 1px solid var(--border-strong);
-        background: var(--surface-input);
-        color: var(--text-primary);
-        font-family: var(--font-body);
-        font-size: 13px;
-        outline: none;
-        transition: border-color 160ms ease;
-      }
-
-      .vitrine-search::placeholder {
-        color: var(--text-muted);
-      }
-
-      .vitrine-search:focus-visible {
-        outline: 2px solid var(--accent-volt);
-        outline-offset: 2px;
-        border-color: var(--accent-volt);
-      }
-
-      .filter-bar {
-        display: flex;
-        gap: 7px;
-        overflow-x: auto;
-        padding-bottom: 2px;
-        scrollbar-width: none;
-      }
-
-      .filter-bar::-webkit-scrollbar {
-        display: none;
-      }
-
-      .filter-pill {
-        flex-shrink: 0;
-        min-height: 36px;
-        padding: 6px 12px;
-        border-radius: 999px;
-        border: 1px solid var(--border-strong);
-        background: var(--surface-card);
-        color: var(--text-muted);
-        font-family: var(--font-body);
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
-      }
-
-      .filter-pill:hover {
-        color: var(--text-primary);
-        border-color: var(--accent-volt);
-      }
-
-      .filter-pill.is-active {
-        background: var(--accent-volt);
-        border-color: var(--accent-volt);
-        color: #0A0B0E;
-        font-weight: 700;
-      }
-
-      .filter-pill:focus-visible,
-      .deal-cta:focus-visible,
-      .link-card:focus-visible,
-      .copy-btn:focus-visible {
-        outline: 2px solid var(--accent-volt);
-        outline-offset: 3px;
-      }
-
-      .vitrine-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 11px;
-      }
-
-      .deal-card {
-        display: grid;
-        grid-template-columns: 88px 1fr;
-        gap: 12px;
-        padding: 12px;
-        border-radius: var(--radius-card);
-        background: var(--surface-card);
-        border: 1px solid var(--border);
-        border-left: 4px solid var(--accent-volt);
-        transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease;
-      }
-
-      .deal-card:hover {
-        background: var(--surface-card-hover);
-        border-color: var(--border-strong);
-        transform: translateY(-1px);
-      }
-
-      .deal-card--mercadolivre {
-        border-left-color: var(--accent-ml);
-      }
-
-      .deal-card--amazon {
-        border-left-color: var(--accent-amazon);
-      }
-
-      .deal-card--magalu {
-        border-left-color: var(--accent-magalu);
-      }
-
-      .deal-thumb {
-        width: 88px;
-        height: 88px;
-        border-radius: 12px;
-        background: #FFFFFF;
-        padding: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        align-self: center;
-      }
-
-      .deal-thumb img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-      }
-
-      .deal-thumb-fallback {
-        font-family: var(--font-display);
-        font-size: 13px;
-        font-weight: 800;
-        color: #1E293B;
-        text-align: center;
-        line-height: 1.1;
-        text-transform: uppercase;
-      }
-
-      .deal-body {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .deal-badges {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .deal-store {
-        display: inline-block;
-        padding: 2px 7px;
-        border-radius: 6px;
-        font-family: var(--font-display);
-        font-size: 11.5px;
-        font-weight: 800;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-      }
-
-      .deal-store--mercadolivre {
-        background: var(--accent-ml);
-        color: #0A0B0E;
-      }
-
-      .deal-store--amazon {
-        background: var(--accent-amazon);
-        color: #0A0B0E;
-      }
-
-      .deal-store--magalu {
-        background: var(--accent-magalu);
-        color: #0A0B0E;
-      }
-
-      .deal-tag {
-        display: inline-block;
-        padding: 2px 7px;
-        border-radius: 6px;
-        font-family: var(--font-display);
-        font-size: 11.5px;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-      }
-
-      .deal-tag--minima {
-        background: rgba(34, 197, 94, 0.16);
-        color: #4ADE80;
-        border: 1px solid rgba(34, 197, 94, 0.45);
-      }
-
-      .deal-tag--off {
-        background: rgba(239, 68, 68, 0.18);
-        color: #FCA5A5;
-        border: 1px solid rgba(239, 68, 68, 0.45);
-      }
-
-      .deal-title {
-        font-size: 13.5px;
-        font-weight: 700;
-        line-height: 1.28;
-        color: var(--text-primary);
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-
-      .deal-footer {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: auto;
-        flex-wrap: wrap;
-      }
-
-      .deal-price-group {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .deal-old-row {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .deal-old-price {
-        font-size: 11.5px;
-        color: var(--text-muted);
-        text-decoration: line-through;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .deal-savings {
-        font-size: 11px;
-        font-weight: 700;
-        color: #4ADE80;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .deal-price {
-        font-family: var(--font-display);
-        font-size: 26px;
-        font-weight: 900;
-        line-height: 1;
-        color: var(--accent-volt);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .deal-cta {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 5px;
-        min-height: 38px;
-        padding: 8px 13px;
-        border-radius: 10px;
-        background: var(--accent-volt);
-        color: #0A0B0E;
-        font-family: var(--font-display);
-        font-size: 15px;
-        font-weight: 900;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        text-decoration: none;
-        white-space: nowrap;
-        transition: background-color 150ms ease, transform 150ms ease;
-      }
-
-      .deal-cta:hover {
-        background: var(--accent-volt-hover);
-      }
-
-      .vitrine-empty {
-        padding: 18px 16px;
-        border-radius: var(--radius-card);
-        background: var(--surface-card);
-        border: 1px dashed var(--border-strong);
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .vitrine-empty-title {
-        font-family: var(--font-display);
-        font-size: 19px;
-        font-weight: 800;
-        color: var(--text-primary);
-        text-transform: uppercase;
-      }
-
-      .vitrine-empty-sub {
-        font-size: 12.5px;
         line-height: 1.4;
-        color: var(--text-muted);
+        -webkit-font-smoothing: antialiased;
+        overflow-x: clip;
       }
 
-      /* Links Oficiais */
-      .links-nav {
-        display: flex;
-        flex-direction: column;
-        gap: 11px;
-      }
+      ::selection { background: var(--selo); color: var(--tinta); }
+      a { color: inherit; }
+      img, svg { display: block; }
+      button, input { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      [hidden] { display: none !important; }
 
-      .link-card {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        min-height: 64px;
-        padding: 12px 15px;
-        border-radius: var(--radius-card);
-        background: var(--surface-card);
-        border: 1px solid var(--border);
-        color: var(--text-primary);
-        text-decoration: none;
-        cursor: pointer;
-        transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease;
-      }
+      :focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+      .capa :focus-visible, .rodape :focus-visible { outline-color: #FFFFFF; }
 
-      .link-card:hover {
-        background: var(--surface-card-hover);
-        border-color: var(--border-strong);
-        transform: translateY(-1px);
-      }
+      .seta { width: 0.8em; height: 0.8em; flex: none; }
 
-      .link-card:active {
-        transform: translateY(0);
-      }
-
-      .link-card--primary {
-        min-height: 76px;
-        background: var(--accent-volt);
-        border-color: var(--accent-volt);
-        color: #0A0B0E;
-        box-shadow: 0 12px 30px rgba(217, 255, 0, 0.16);
-      }
-
-      .link-card--primary:hover {
-        background: var(--accent-volt-hover);
-        border-color: var(--accent-volt-hover);
-      }
-
-      .link-card--ml {
-        border-left: 4px solid var(--accent-ml);
-      }
-
-      .link-card--amazon {
-        border-left: 4px solid var(--accent-amazon);
-      }
-
-      .link-card--magalu {
-        border-left: 4px solid var(--accent-magalu);
-      }
-
-      .link-card--fb {
-        border-left: 4px solid var(--accent-fb);
-      }
-
-      .card-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid var(--border);
-        overflow: hidden;
-      }
-
-      .link-card--primary .card-icon {
-        border-radius: 50%;
-        background: #0A0B0E;
-        border-color: rgba(10, 11, 14, 0.2);
-      }
-
-      .card-icon img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-      }
-
-      .card-content {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-      }
-
-      .card-top-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
-      .card-badge {
-        display: inline-block;
-        padding: 2px 7px;
-        border-radius: 6px;
-        background: #0A0B0E;
-        color: var(--accent-volt);
-        font-family: var(--font-display);
-        font-size: 12px;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-      }
-
-      .card-title {
-        font-family: var(--font-display);
-        font-size: 20px;
-        font-weight: 800;
-        line-height: 1.08;
-        letter-spacing: 0.01em;
-      }
-
-      .card-sub {
-        font-size: 12.5px;
-        line-height: 1.35;
-        color: var(--text-muted);
-      }
-
-      .link-card--primary .card-sub {
-        color: rgba(10, 11, 14, 0.82);
-        font-weight: 600;
-      }
-
-      .card-arrow {
-        width: 20px;
-        height: 20px;
-        flex-shrink: 0;
-        opacity: 0.78;
-      }
-
-      .link-card--primary .card-arrow {
-        opacity: 1;
-      }
-
-      .copy-btn {
-        width: 100%;
-        min-height: 48px;
-        padding: 12px 16px;
-        border-radius: 12px;
-        background: transparent;
-        border: 1px dashed var(--border-strong);
-        color: var(--text-primary);
-        font-family: var(--font-body);
-        font-size: 13px;
-        font-weight: 600;
+      .botao {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
-        cursor: pointer;
-        transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+        gap: 10px;
+        min-height: 48px;
+        padding: 9px 20px 11px;
+        border: 0;
+        background: var(--tinta);
+        color: #FFFFFF;
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 900;
+        font-size: 25px;
+        line-height: 1;
+        text-align: center;
+        text-decoration: none;
+        transition: background-color 160ms var(--saida), color 160ms var(--saida);
+      }
+      .botao .seta { transition: transform 260ms var(--saida); }
+      .botao:hover .seta { transform: translate(3px, -3px); }
+      .botao:active { translate: 0 1px; }
+
+      /* Capa */
+      .capa {
+        background: var(--capa);
+        color: #FFFFFF;
+        padding: 10px var(--margem) 26px;
+        overflow: clip;
       }
 
-      .copy-btn:hover {
-        background: var(--surface-card);
-        border-color: var(--accent-volt);
+      .capa-data {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 14.5px;
+        font-weight: 700;
+      }
+      .capa-marca { display: flex; align-items: center; gap: 9px; }
+      .capa-marca img { width: 36px; height: 36px; border-radius: 50%; }
+      #vitrine-updated { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+
+      .letreiro { max-width: 1440px; margin: 8px auto 0; }
+      .letreiro svg { width: 100%; height: auto; overflow: visible; }
+      .letreiro text {
+        font-family: var(--logotipo);
+        font-size: 100px;
+        fill: var(--ml);
+        stroke: var(--tinta);
+        stroke-width: 13px;
+        stroke-linejoin: round;
+        paint-order: stroke fill;
       }
 
-      .copy-btn.is-copied {
-        background: rgba(217, 255, 0, 0.10);
-        border-style: solid;
-        border-color: var(--accent-volt);
-        color: var(--accent-volt);
+      .materia {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "foto" "texto" "chamadas";
       }
+
+      .materia-foto {
+        grid-area: foto;
+        position: relative;
+        z-index: 1;
+        justify-self: center;
+        width: min(100%, 330px);
+        height: clamp(190px, 31svh, 270px);
+        margin-top: 5px;
+        rotate: -2.5deg;
+        background: #FFFFFF;
+        color: var(--tinta);
+        display: grid;
+        place-items: center;
+      }
+      .materia-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 14px; }
+
+      .sem-foto {
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 900;
+        font-size: 34px;
+        line-height: 0.95;
+        padding: 12px;
+        text-align: center;
+        overflow-wrap: anywhere;
+      }
+
+      .selo {
+        position: absolute;
+        width: 104px;
+        height: 104px;
+        display: grid;
+        place-items: center;
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 900;
+        font-size: 20px;
+        line-height: 0.88;
+        text-align: center;
+        color: var(--tinta);
+        rotate: 9deg;
+      }
+      .selo svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--selo); }
+      .selo span { position: relative; max-width: 76px; }
+      .selo--desconto { font-size: 31px; }
+      .selo--desconto svg { fill: var(--capa); }
+      .selo--desconto { color: #FFFFFF; }
+      .materia-foto .selo { right: -14px; bottom: -26px; }
+      .materia-foto .selo--desconto { color: var(--tinta); }
+      .materia-foto .selo--desconto svg { fill: var(--selo); }
+
+      .materia-texto { grid-area: texto; position: relative; padding-top: 16px; min-width: 0; container-type: inline-size; }
+
+      .materia-titulo {
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 900;
+        font-size: clamp(33px, 9.4vw, 44px);
+        line-height: 0.92;
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+        overflow-wrap: anywhere;
+        padding-right: 84px;
+      }
+      .materia-de { margin-top: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .preco {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.09em;
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 1000;
+        line-height: 0.86;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .preco small { font-size: 0.4em; line-height: 1; letter-spacing: 0; padding-top: 0.06em; }
+      .materia-preco { margin: 8px 0 16px; font-size: min(clamp(76px, 23vw, 104px), 29cqi); }
+      .capa .botao { width: 100%; min-height: 56px; font-size: 28px; }
+      .capa .botao:hover { background: #FFFFFF; color: var(--tinta); }
+
+      .chamadas { grid-area: chamadas; list-style: none; margin-top: 24px; display: grid; gap: 14px; }
+      .chamadas a { display: block; text-decoration: none; }
+      .chamadas b {
+        display: block;
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 1000;
+        font-size: 34px;
+        line-height: 0.95;
+        color: var(--selo);
+      }
+      .chamadas span { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+      .chamadas a:hover span { text-decoration-thickness: 3px; }
+
+      /* Reserva o lugar da oferta enquanto o JSON carrega */
+      .capa.carregando .materia-texto { min-height: 262px; }
+      .capa.carregando .chamadas { min-height: 272px; }
+
+      /* Assinatura (Telegram) */
+      .assinatura { background: var(--selo); padding: 22px var(--margem) 24px; }
+      .assinatura-miolo {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr);
+        gap: 4px 14px;
+        align-items: center;
+        max-width: 1328px;
+        margin: 0 auto;
+      }
+      .assinatura img { width: 64px; height: 64px; border-radius: 50%; }
+      .assinatura h2 { font-family: var(--chamada); font-style: italic; font-weight: 900; font-size: 35px; line-height: 0.92; text-wrap: balance; }
+      .assinatura p { grid-column: 1 / -1; margin-top: 8px; font-weight: 500; max-width: 60ch; }
+      .assinatura-acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 12px; }
+      .assinatura .botao { flex: 1 1 210px; }
+      .assinatura .botao:hover { background: var(--capa); }
+      .copiar {
+        min-height: 44px;
+        padding: 8px 2px;
+        border: 0;
+        background: none;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 5px;
+        text-decoration-thickness: 2px;
+      }
+      .copiar:hover, .copiar.is-copied { text-decoration-thickness: 4px; }
+
+      /* Indice: busca e secoes */
+      .miolo { background: var(--pagina); transition: background-color 420ms var(--saida); }
+      .miolo-abre { max-width: 1440px; margin: 0 auto; padding: 34px var(--margem) 18px; }
+      .miolo-abre h2, .contracapa h2 {
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 1000;
+        font-size: clamp(54px, 9vw, 96px);
+        line-height: 0.84;
+        letter-spacing: -0.02em;
+      }
+      .miolo-abre p { margin-top: 12px; max-width: 62ch; text-wrap: pretty; }
+
+      .indice {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        view-transition-name: indice;
+        background: var(--secao);
+        color: var(--secao-texto);
+        transition: background-color 420ms var(--saida), color 200ms;
+      }
+      .indice-miolo { max-width: 1440px; margin: 0 auto; padding: 10px var(--margem) 0; display: grid; gap: 4px; }
+      .busca { position: relative; }
+      .busca svg { position: absolute; left: 14px; top: 13px; width: 20px; height: 20px; color: var(--tinta); pointer-events: none; }
+      .busca input {
+        width: 100%;
+        height: 46px;
+        padding: 0 14px 0 44px;
+        border: 0;
+        border-radius: 0;
+        background: #FFFFFF;
+        color: var(--tinta);
+        caret-color: var(--capa);
+        font-size: 17px;
+        font-weight: 500;
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      .busca input::-webkit-search-cancel-button { filter: grayscale(1) brightness(0.4); }
+      .busca input::placeholder { color: var(--tinta-2); opacity: 1; }
+      .indice .busca input:focus-visible { outline: 3px solid var(--tinta); outline-offset: 0; }
+
+      .secoes { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--margem) * -1); padding: 0 calc(var(--margem) - 10px); }
+      .secoes::-webkit-scrollbar { display: none; }
+      .secao {
+        flex: none;
+        min-height: 46px;
+        padding: 6px 10px 8px;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 900;
+        font-size: 23px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .secao:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+      .secao.is-active { background: var(--pagina); color: var(--tinta); text-decoration: none; }
+      .secao:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+
+      .contagem { max-width: 1440px; margin: 0 auto; padding: 16px var(--margem) 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+      /* Paginas de ofertas */
+      .paginas {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 14px var(--margem) 56px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 30px 24px;
+      }
+
+      .oferta { --cor: var(--ml); flex: 1 1 100%; min-width: 0; container-type: inline-size; }
+      .oferta--amazon { --cor: var(--amazon); }
+      .oferta--magalu { --cor: var(--magalu); }
+
+      .oferta-miolo { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 14px; }
+      .oferta-foto { position: relative; background: var(--cor); padding: 9px; min-height: 124px; align-self: start; aspect-ratio: 1; display: grid; }
+      .oferta-foto img { --moldura: 9px; position: absolute; inset: var(--moldura); width: calc(100% - 2 * var(--moldura)); height: calc(100% - 2 * var(--moldura)); object-fit: contain; background: #FFFFFF; padding: 6px; }
+      .oferta-foto .sem-foto { align-self: center; font-size: 25px; padding: 0; }
+      .oferta-foto .selo { width: 66px; height: 66px; font-size: 13.5px; right: -8px; top: -14px; }
+      .oferta-foto .selo span { max-width: 52px; }
+      .oferta-foto .selo--desconto { font-size: 21px; }
+
+      .oferta-texto { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+      .oferta-titulo {
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.2;
+        text-wrap: pretty;
+        overflow-wrap: anywhere;
+      }
+      .oferta-de { margin-top: 5px; font-size: 15px; font-weight: 500; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+      .oferta-preco { margin: 7px 0 10px; font-size: 48px; }
+      .oferta .botao { background: var(--cor); color: var(--tinta); font-size: 21px; min-height: 44px; padding: 7px 14px 9px; margin-top: auto; }
+      .oferta .botao:hover { background: var(--tinta); color: #FFFFFF; }
+
+      .oferta--destaque .oferta-miolo { grid-template-columns: minmax(0, 1fr); }
+      .oferta--destaque .oferta-foto { aspect-ratio: 16 / 10; width: 100%; padding: 16px; align-self: stretch; }
+      .oferta--destaque .oferta-foto img { --moldura: 16px; padding: 12px; }
+      .oferta--destaque .sem-foto { font-size: 46px; }
+      .oferta--destaque .selo { width: 98px; height: 98px; font-size: 19px; right: -6px; top: -20px; }
+      .oferta--destaque .selo span { max-width: 74px; }
+      .oferta--destaque .selo--desconto { font-size: 31px; }
+      .oferta--destaque .oferta-titulo {
+        font-family: var(--chamada);
+        font-style: italic;
+        font-weight: 900;
+        font-size: 32px;
+        line-height: 0.96;
+        text-wrap: balance;
+      }
+      .oferta--destaque .oferta-preco { font-size: 74px; }
+      .oferta--destaque .botao { font-size: 25px; min-height: 50px; padding: 9px 20px 11px; }
+
+      .vazio { flex: 1 1 100%; padding: 26px 0 34px; max-width: 60ch; }
+      .vazio-titulo { font-family: var(--chamada); font-style: italic; font-weight: 900; font-size: 40px; line-height: 0.95; text-wrap: balance; }
+      .vazio p + p { margin-top: 10px; }
+      .vazio .botao { margin-top: 18px; }
+
+      /* Contracapa: lojas e redes */
+      .contracapa { background: var(--papel); }
+      .contracapa h2 { max-width: 1440px; margin: 0 auto; padding: 48px var(--margem) 22px; }
+      .faixa { display: block; text-decoration: none; background: var(--cor); }
+      .faixa-miolo {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 20px var(--margem) 22px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 16px;
+        align-items: center;
+        transition: translate 320ms var(--saida);
+      }
+      .faixa strong { font-family: var(--chamada); font-style: italic; font-weight: 1000; font-size: clamp(42px, 6.4vw, 78px); line-height: 0.88; letter-spacing: -0.015em; }
+      .faixa span { font-weight: 500; grid-column: 1; }
+      .faixa .seta { width: 34px; height: 34px; grid-column: 2; grid-row: 1 / span 2; }
+      .faixa:hover .faixa-miolo { translate: 12px 0; }
+      .faixa:focus-visible { outline-offset: -6px; }
+
+      .rodape { background: var(--tinta); color: #FFFFFF; padding: 30px var(--margem) 40px; }
+      .rodape-miolo { max-width: 1328px; margin: 0 auto; display: grid; gap: 12px; }
+      .rodape p { max-width: 68ch; }
 
       .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
+        position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+        clip-path: inset(50%); white-space: nowrap; border: 0;
       }
 
-      .site-footer {
-        margin-top: 8px;
-        padding-top: 14px;
-        border-top: 1px solid var(--border);
-        text-align: center;
-        font-size: 11.5px;
-        line-height: 1.45;
-        color: var(--text-muted);
-      }
+      /* Entrada da capa: a foto cai sobre o letreiro e o selo carimba */
+      @keyframes pousar { from { transform: translateY(-46px) rotate(7deg) scale(1.12); } to { transform: none; } }
+      @keyframes carimbar { from { transform: scale(2.1) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+      .materia-foto.entra { animation: pousar 620ms var(--saida); }
+      .materia-foto.entra .selo { animation: carimbar 420ms 380ms var(--saida) backwards; }
 
-      @keyframes riseIn {
-        from {
-          opacity: 0;
-          transform: translateY(8px);
+      ::view-transition-group(*) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+      ::view-transition-group(indice) { z-index: 10; }
+      ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; }
+
+      @media (min-width: 640px) {
+        .materia {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          grid-template-areas: "foto texto" "chamadas chamadas";
+          column-gap: 40px;
         }
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
+        .materia-foto { width: 100%; height: 340px; }
+        .materia-texto { align-self: end; }
+        .materia-titulo { padding-right: 0; }
+        .chamadas { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 40px; }
+
+        .capa.carregando .chamadas { min-height: 106px; }
+
+        .oferta { flex-basis: 236px; }
+        .oferta--destaque { flex-basis: 440px; flex-grow: 1.8; }
+        .oferta .oferta-miolo { display: flex; flex-direction: column; height: 100%; }
+        .oferta .oferta-foto { flex: 0 0 300px; width: 100%; aspect-ratio: auto; padding: 12px; }
+        .oferta--destaque .oferta-foto { padding: 16px; }
+        .oferta .oferta-foto img { --moldura: 12px; padding: 12px; }
+        .oferta .sem-foto { font-size: 38px; }
+        .oferta .botao { margin-top: 0; }
+        .oferta:not(.oferta--destaque) .selo { width: 84px; height: 84px; font-size: 16.5px; right: -6px; top: -18px; }
+        .oferta:not(.oferta--destaque) .selo span { max-width: 64px; }
+        .oferta:not(.oferta--destaque) .selo--desconto { font-size: 27px; }
+        .assinatura-miolo { grid-template-columns: 84px minmax(0, 1fr) auto; column-gap: 24px; }
+        .assinatura img { width: 84px; height: 84px; grid-row: 1 / span 2; }
+        .assinatura h2 { font-size: 44px; align-self: end; }
+        .assinatura p { grid-column: 2; grid-row: 2; margin-top: 2px; align-self: start; }
+        .assinatura-acoes { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; margin: 0; }
+        .assinatura .botao { flex: none; }
       }
 
-      .stagger-item {
-        animation: riseIn 260ms ease both;
+      @media (max-width: 359px) {
+        .oferta:not(.oferta--destaque) .oferta-miolo { grid-template-columns: 92px minmax(0, 1fr); }
+        .oferta:not(.oferta--destaque) .oferta-foto { min-height: 92px; padding: 7px; }
+        .oferta:not(.oferta--destaque) .selo { width: 54px; height: 54px; font-size: 11.5px; right: -10px; top: -18px; }
+        .oferta:not(.oferta--destaque) .selo--desconto { font-size: 17px; }
+        .capa-marca > span { display: none; }
+        .materia-foto .selo { width: 92px; height: 92px; font-size: 17.5px; right: -2px; }
+        .materia-foto .selo--desconto { font-size: 28px; }
+      }
+
+      /* Oferta sozinha na linha: foto e texto lado a lado */
+      @container (min-width: 700px) {
+        .oferta .oferta-miolo { flex-direction: row; gap: 32px; }
+        .oferta .oferta-foto { flex: 1 1 50%; min-height: 320px; }
+        .oferta .oferta-texto { flex: 1 1 50%; justify-content: center; }
+      }
+
+      @media (min-width: 960px) {
+        .capa { padding-bottom: 40px; }
+        .letreiro { margin: 2px -14px 0; max-width: none; }
+        .letreiro svg { max-width: 1356px; margin: 0 auto; }
+        .materia {
+          max-width: 1440px;
+          margin: 0 auto;
+          grid-template-columns: minmax(0, 1fr) minmax(360px, 1.05fr) minmax(0, 0.72fr);
+          grid-template-areas: "texto foto chamadas";
+          gap: 0 44px;
+        }
+        .materia-foto { height: clamp(340px, 52vh, 500px); margin-top: -6px; }
+        .materia-foto img { padding: 28px; }
+        .materia-foto .sem-foto { font-size: 72px; }
+        .materia-foto .selo { width: 148px; height: 148px; font-size: 29px; right: -14px; bottom: -26px; }
+        .materia-foto .selo span { max-width: 108px; }
+        .materia-foto .selo--desconto { font-size: 47px; }
+        .materia-texto { align-self: end; padding-top: 34px; }
+        .materia-titulo { font-size: clamp(46px, 4.6vw, 68px); }
+        .materia-preco { font-size: min(156px, 29cqi); margin: 14px 0 20px; }
+        .capa.carregando .materia-texto { min-height: 420px; }
+        .chamadas { margin-top: 34px; align-content: start; gap: 24px; padding-left: 14px; grid-template-columns: minmax(0, 1fr); }
+        .chamadas b { font-size: 50px; }
+        .indice-miolo { grid-template-columns: minmax(280px, 1fr) auto; gap: 28px; align-items: end; padding-top: 12px; }
+        .busca { margin-bottom: 12px; }
+        .secoes { margin: 0; padding: 0; }
+        .secao { font-size: 26px; padding: 14px 14px 18px; }
+        html { scroll-padding-top: 90px; }
+      }
+
+      @media (min-width: 960px) and (max-width: 1200px) {
+        .capa.carregando .materia-texto { min-height: 487px; }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .stagger-item {
-          animation: none;
-        }
-        .link-card,
-        .deal-card,
-        .deal-cta,
-        .filter-pill,
-        .copy-btn {
-          transition: none;
-        }
-        .link-card:hover,
-        .deal-card:hover {
-          transform: none;
-        }
-      }
-
-      @media (max-width: 390px) {
-        .deal-card {
-          grid-template-columns: 74px 1fr;
-          gap: 10px;
-          padding: 10px;
-        }
-        .deal-thumb {
-          width: 74px;
-          height: 74px;
-        }
-        .deal-price {
-          font-size: 23px;
-        }
+        *, *::before, *::after { animation: none !important; transition: none !important; }
       }
     </style>
   </head>
-  <body>
-    <div class="top-stripe" aria-hidden="true"></div>
+  <body data-secao="todas">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <symbol id="forma-selo" viewBox="0 0 100 100"><path d="M50.0 0.0L57.1 9.6L67.1 3.0L70.5 14.5L82.1 11.7L81.4 23.6L93.3 25.0L88.5 36.0L99.2 41.3L91.0 50.0L99.2 58.7L88.5 64.0L93.3 75.0L81.4 76.4L82.1 88.3L70.5 85.5L67.1 97.0L57.1 90.4L50.0 100.0L42.9 90.4L32.9 97.0L29.5 85.5L17.9 88.3L18.6 76.4L6.7 75.0L11.5 64.0L0.8 58.7L9.0 50.0L0.8 41.3L11.5 36.0L6.7 25.0L18.6 23.6L17.9 11.7L29.5 14.5L32.9 3.0L42.9 9.6Z"></path></symbol>
+      <symbol id="forma-seta" viewBox="0 0 24 24"><path d="M5 19 19 5M7 5h12v12" fill="none" stroke="currentColor" stroke-width="3.6"></path></symbol>
+    </svg>
 
-    <div class="page-wrap">
-      <header class="masthead">
-        <span class="masthead-brand">
-          <span class="masthead-dot" aria-hidden="true"></span>
-          <span>GAMESTORE / RADAR DE PREÇOS</span>
-        </span>
-        <span class="masthead-time" id="vitrine-updated">3x ao dia</span>
-      </header>
-
-      <main>
-        <section class="hero" aria-label="Apresentação da Gamestore">
-          <div class="avatar-ring">
-            <img
-              class="avatar-img"
-              src="./assets/logo-gamestore.png"
-              alt="Logo oficial da Gamestore"
-              width="72"
-              height="72"
-            />
-          </div>
-          <div class="hero-text">
-            <h1 class="hero-title">Gamestore</h1>
-            <p class="hero-handle">@gamestore.afiliado</p>
-            <p class="hero-desc">
-              Achados de games, hardware e tech com preços comparados ao histórico disponível.
-            </p>
-          </div>
-        </section>
-
-        <section class="facts-strip" aria-label="Resumo do radar">
-          <div class="fact-box">
-            <span class="fact-value">Até 180 dias</span>
-            <span class="fact-label">Histórico de preço</span>
-          </div>
-          <div class="fact-box">
-            <span class="fact-value">10h, 15h e 20h</span>
-            <span class="fact-label">Horário de Brasília</span>
-          </div>
-          <div class="fact-box">
-            <span class="fact-value">Grátis</span>
-            <span class="fact-label">Só oferta filtrada</span>
-          </div>
-        </section>
-
-        <div class="telegram-hero-wrap">
-          <a
-            class="link-card link-card--primary stagger-item"
-            data-destino="telegram"
-            href="https://t.me/promosgeektech"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span class="card-icon">
-              <img
-                src="./assets/logo-telegram.png"
-                alt="Logo do canal @promosgeektech no Telegram"
-                width="44"
-                height="44"
-              />
-            </span>
-            <span class="card-content">
-              <span class="card-top-row">
-                <span class="card-badge">ALERTAS GRÁTIS</span>
-              </span>
-              <span class="card-title">Entrar no Telegram @promosgeektech</span>
-              <span class="card-sub">
-                Receba os achados em tempo real antes do estoque ou preço mudar.
-              </span>
-            </span>
-            <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7"></path>
-              <path d="M7 7h10v10"></path>
-            </svg>
-          </a>
+    <main>
+      <section class="capa carregando" id="capa" aria-label="Oferta de capa">
+        <div class="capa-data">
+          <span class="capa-marca">
+            <img src="./assets/logo-gamestore.png" alt="Logo oficial da Gamestore" width="36" height="36" />
+            <span>@gamestore.afiliado</span>
+          </span>
+          <span id="vitrine-updated">10h, 15h e 20h</span>
         </div>
-
-        <section id="vitrine-ofertas" aria-label="Vitrine Viva dos Achados do Dia">
-          <div class="section-header">
-            <h2 class="section-title">Achados do Dia</h2>
-            <span class="section-meta" id="vitrine-count">Carregando radar...</span>
+        <h1 class="letreiro"><svg viewBox="0 0 664 92" role="img" aria-label="Gamestore"><text x="10" y="84" textLength="642" lengthAdjust="spacingAndGlyphs" transform="skewX(-7) translate(8 0)">Gamestore</text></svg></h1>
+        <div class="materia">
+          <div class="materia-foto" id="capa-foto"><img src="./assets/logo-gamestore.png" alt="" width="256" height="256" /></div>
+          <div class="materia-texto" id="capa-texto">
+            <h2 class="materia-titulo">Abrindo a edição de hoje</h2>
           </div>
+          <ul class="chamadas" id="capa-chamadas" aria-label="Também nesta edição"></ul>
+        </div>
+      </section>
 
-          <div class="vitrine-controls">
-            <label for="vitrine-busca" class="sr-only">Buscar oferta na vitrine</label>
-            <input
-              id="vitrine-busca"
-              class="vitrine-search"
-              type="search"
-              placeholder="Buscar produto do Reel ou Carrossel (ex: PS5, SSD, fone)..."
-              autocomplete="off"
-            />
-            <div class="filter-bar" role="group" aria-label="Filtrar achados por loja">
-              <button type="button" class="filter-pill is-active" data-filtro="todas" aria-pressed="true">Todas</button>
-              <button type="button" class="filter-pill" data-filtro="mercadolivre" aria-pressed="false">Mercado Livre</button>
-              <button type="button" class="filter-pill" data-filtro="amazon" aria-pressed="false">Amazon BR</button>
-              <button type="button" class="filter-pill" data-filtro="magalu" aria-pressed="false">Magalu</button>
-              <button type="button" class="filter-pill" data-filtro="minima" aria-pressed="false">Mínima observada</button>
-            </div>
-          </div>
-
-          <div id="vitrine-grid" class="vitrine-grid" aria-live="polite">
-            <div class="vitrine-empty">
-              <p class="vitrine-empty-title">Carregando achados da rodada</p>
-              <p class="vitrine-empty-sub">Buscando ofertas verificadas do Radar de Preços.</p>
-            </div>
-          </div>
-        </section>
-
-        <section aria-label="Vitrines oficiais e redes">
-          <div class="section-header">
-            <h2 class="section-title">Vitrines Oficiais</h2>
-            <span class="section-meta">3 lojas parceiras</span>
-          </div>
-
-          <nav class="links-nav" aria-label="Links oficiais da Gamestore">
-            <a
-              class="link-card link-card--ml stagger-item"
-              data-destino="mercadolivre"
-              href="https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span class="card-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFE600" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
-                  <path d="M3 6h18"></path>
-                  <path d="M16 10a4 4 0 0 1-8 0"></path>
-                </svg>
-              </span>
-              <span class="card-content">
-                <span class="card-title">Vitrine no Mercado Livre</span>
-                <span class="card-sub">
-                  Seleção de games, periféricos e hardware em rafaelmelo825.
-                </span>
-              </span>
-              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 17 17 7"></path>
-                <path d="M7 7h10v10"></path>
-              </svg>
-            </a>
-
-            <a
-              class="link-card link-card--amazon stagger-item"
-              data-destino="amazon"
-              href="https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span class="card-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9900" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
-                  <path d="m3.3 7 8.7 5 8.7-5"></path>
-                  <path d="M12 22V12"></path>
-                </svg>
-              </span>
-              <span class="card-content">
-                <span class="card-title">Ofertas na Amazon Brasil</span>
-                <span class="card-sub">
-                  Ofertas do Dia em games, hardware e tech com envio rápido.
-                </span>
-              </span>
-              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 17 17 7"></path>
-                <path d="M7 7h10v10"></path>
-              </svg>
-            </a>
-
-            <a
-              class="link-card link-card--magalu stagger-item"
-              data-destino="magalu"
-              href="https://www.magazinevoce.com.br/magazinedealz/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span class="card-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
-                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
-                  <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"></path>
-                  <path d="M2 7h20"></path>
-                </svg>
-              </span>
-              <span class="card-content">
-                <span class="card-title">Loja Parceiro Magalu</span>
-                <span class="card-sub">
-                  Ofertas direto na vitrine oficial magazinedealz.
-                </span>
-              </span>
-              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 17 17 7"></path>
-                <path d="M7 7h10v10"></path>
-              </svg>
-            </a>
-
-            <a
-              class="link-card link-card--fb stagger-item"
-              data-destino="facebook"
-              href="https://www.facebook.com/people/Gamestore/100094708423836/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span class="card-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F8CFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
-                </svg>
-              </span>
-              <span class="card-content">
-                <span class="card-title">Página Gamestore no Facebook</span>
-                <span class="card-sub">
-                  Reels, Stories e o Giro Gamestore de notícias às 15h.
-                </span>
-              </span>
-              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 17 17 7"></path>
-                <path d="M7 7h10v10"></path>
-              </svg>
-            </a>
-          </nav>
-
-          <div style="margin-top: 12px;">
-            <button type="button" class="copy-btn" id="copy-handle-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
-                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
-              </svg>
-              <span id="copy-handle-label">Copiar @promosgeektech</span>
-            </button>
+      <section class="assinatura" aria-label="Canal no Telegram">
+        <div class="assinatura-miolo">
+          <img src="./assets/logo-telegram.png" alt="" width="84" height="84" />
+          <h2>Assine grátis no Telegram</h2>
+          <p>Receba os achados em tempo real antes do estoque ou preço mudar.</p>
+          <div class="assinatura-acoes">
+            <a class="botao" data-destino="telegram" href="https://t.me/promosgeektech" target="_blank" rel="noopener noreferrer">Entrar no canal <svg class="seta" aria-hidden="true"><use href="#forma-seta"></use></svg></a>
+            <button type="button" class="copiar" id="copy-handle-btn"><span id="copy-handle-label">Copiar @promosgeektech</span></button>
             <span class="sr-only" id="copy-live" aria-live="polite"></span>
           </div>
-        </section>
-      </main>
+        </div>
+      </section>
 
-      <footer class="site-footer">
-        Links oficiais de afiliado do Mercado Livre, Magalu e Amazon Brasil. O preço é o mesmo para você e ajuda a manter o radar no ar.
-      </footer>
-    </div>
+      <section class="miolo" id="vitrine-ofertas" aria-labelledby="titulo-achados">
+        <div class="miolo-abre">
+          <h2 id="titulo-achados">Achados do dia</h2>
+          <p>Games, hardware e tech com preços comparados ao histórico disponível, de até 180 dias. Edição nova às 10h, 15h e 20h, horário de Brasília.</p>
+        </div>
+
+        <div class="indice">
+          <div class="indice-miolo">
+            <div class="busca">
+              <label for="vitrine-busca" class="sr-only">Buscar oferta na vitrine</label>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="m15.5 15.5 6 6"></path></svg>
+              <input id="vitrine-busca" type="search" placeholder="Viu no Reel? Busque: PS5, SSD, fone" autocomplete="off" enterkeyhint="search" />
+            </div>
+            <div class="secoes" role="group" aria-label="Filtrar achados por loja">
+              <button type="button" class="secao is-active" data-filtro="todas" aria-pressed="true">Todas</button>
+              <button type="button" class="secao" data-filtro="mercadolivre" aria-pressed="false">Mercado Livre</button>
+              <button type="button" class="secao" data-filtro="amazon" aria-pressed="false">Amazon</button>
+              <button type="button" class="secao" data-filtro="magalu" aria-pressed="false">Magalu</button>
+              <button type="button" class="secao" data-filtro="minima" aria-pressed="false">Mínima observada</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="contagem" id="vitrine-count" aria-live="polite">Carregando achados da rodada</p>
+        <div id="vitrine-grid" class="paginas"></div>
+      </section>
+
+      <section class="contracapa" aria-labelledby="titulo-lojas">
+        <h2 id="titulo-lojas">Vitrines oficiais</h2>
+        <nav aria-label="Links oficiais da Gamestore">
+          <a class="faixa" style="--cor: var(--ml)" data-destino="mercadolivre" href="https://www.mercadolivre.com.br/social/rafaelmelo825?matt_word=rafaelmelo825&matt_tool=61727000&forceInApp=true" target="_blank" rel="noopener noreferrer">
+            <div class="faixa-miolo"><strong>Mercado Livre</strong><span>Seleção de games, periféricos e hardware em rafaelmelo825.</span><svg class="seta" aria-hidden="true"><use href="#forma-seta"></use></svg></div>
+          </a>
+          <a class="faixa" style="--cor: var(--amazon)" data-destino="amazon" href="https://www.amazon.com.br/gp/goldbox?tag=rdsmelobsb-20" target="_blank" rel="noopener noreferrer">
+            <div class="faixa-miolo"><strong>Amazon Brasil</strong><span>Ofertas do Dia em games, hardware e tech com envio rápido.</span><svg class="seta" aria-hidden="true"><use href="#forma-seta"></use></svg></div>
+          </a>
+          <a class="faixa" style="--cor: var(--magalu)" data-destino="magalu" href="https://www.magazinevoce.com.br/magazinedealz/" target="_blank" rel="noopener noreferrer">
+            <div class="faixa-miolo"><strong>Parceiro Magalu</strong><span>Ofertas direto na vitrine oficial magazinedealz.</span><svg class="seta" aria-hidden="true"><use href="#forma-seta"></use></svg></div>
+          </a>
+          <a class="faixa" style="--cor: var(--facebook)" data-destino="facebook" href="https://www.facebook.com/people/Gamestore/100094708423836/" target="_blank" rel="noopener noreferrer">
+            <div class="faixa-miolo"><strong>Facebook</strong><span>Reels, Stories e o Giro Gamestore de notícias às 15h.</span><svg class="seta" aria-hidden="true"><use href="#forma-seta"></use></svg></div>
+          </a>
+        </nav>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      <div class="rodape-miolo">
+        <p>Links oficiais de afiliado do Mercado Livre, Magalu e Amazon Brasil. O preço é o mesmo para você e ajuda a manter o radar no ar.</p>
+      </div>
+    </footer>
 
     <script>
       (function () {
@@ -1097,7 +675,7 @@
 
         function formatBrl(value) {
           const num = Number(value || 0);
-          return "R$ " + num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          return "R$\u00a0" + num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         function normalizeSearch(str) {
@@ -1161,140 +739,75 @@
         }
 
         // Vitrine Viva (./ofertas.json) + GA4 por produto
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const TELEGRAM_URL = "https://t.me/promosgeektech";
         const gridEl = document.getElementById("vitrine-grid");
         const countEl = document.getElementById("vitrine-count");
         const updatedEl = document.getElementById("vitrine-updated");
         const searchEl = document.getElementById("vitrine-busca");
-        const filterButtons = Array.prototype.slice.call(document.querySelectorAll(".filter-pill[data-filtro]"));
+        const capaFotoEl = document.getElementById("capa-foto");
+        const capaTextoEl = document.getElementById("capa-texto");
+        const chamadasEl = document.getElementById("capa-chamadas");
+        const filterButtons = Array.prototype.slice.call(document.querySelectorAll(".secao[data-filtro]"));
+        const semMovimento = window.matchMedia("(prefers-reduced-motion: reduce)");
 
         let todasOfertas = [];
+        let ofertaCapa = null;
+        let falhou = false;
         let filtroAtivo = "todas";
         let termoBusca = "";
 
-        function storeLabel(slug, loja) {
-          if (slug === "mercadolivre") return "Mercado Livre";
-          if (slug === "amazon") return "Amazon BR";
-          if (slug === "magalu") return "Magalu";
-          return String(loja || "Loja oficial");
+        function el(tag, classe, texto) {
+          const node = document.createElement(tag);
+          if (classe) node.className = classe;
+          if (texto !== undefined) node.textContent = texto;
+          return node;
         }
 
-        function renderEmptyState(titleText, subText) {
-          const box = document.createElement("div");
-          box.className = "vitrine-empty";
-          const t = document.createElement("p");
-          t.className = "vitrine-empty-title";
-          t.textContent = titleText;
-          const s = document.createElement("p");
-          s.className = "vitrine-empty-sub";
-          s.textContent = subText;
-          box.appendChild(t);
-          box.appendChild(s);
-          gridEl.replaceChildren(box);
+        function icone(id, classe) {
+          const svg = document.createElementNS(SVG_NS, "svg");
+          if (classe) svg.setAttribute("class", classe);
+          svg.setAttribute("aria-hidden", "true");
+          const use = document.createElementNS(SVG_NS, "use");
+          use.setAttribute("href", "#" + id);
+          svg.appendChild(use);
+          return svg;
         }
 
-        function createDealCard(oferta) {
-          const slug = ["mercadolivre", "amazon", "magalu"].indexOf(oferta.loja_slug) >= 0 ? oferta.loja_slug : "mercadolivre";
-          const card = document.createElement("article");
-          card.className = "deal-card deal-card--" + slug;
+        function slugLoja(oferta) {
+          return ["mercadolivre", "amazon", "magalu"].indexOf(oferta.loja_slug) >= 0 ? oferta.loja_slug : "mercadolivre";
+        }
 
-          // Thumbnail em palco branco com fallback limpo
-          const thumbWrap = document.createElement("div");
-          thumbWrap.className = "deal-thumb";
+        function storeLabel(oferta) {
+          if (oferta.loja_slug === "mercadolivre") return "Mercado Livre";
+          if (oferta.loja_slug === "amazon") return "Amazon";
+          if (oferta.loja_slug === "magalu") return "Magalu";
+          return String(oferta.loja || "loja oficial");
+        }
 
-          function mountThumbFallback() {
-            const fb = document.createElement("span");
-            fb.className = "deal-thumb-fallback";
-            fb.textContent = storeLabel(slug, oferta.loja);
-            thumbWrap.replaceChildren(fb);
-          }
+        function naLoja(oferta) {
+          return (oferta.loja_slug === "mercadolivre" ? "no " : "na ") + storeLabel(oferta);
+        }
 
-          if (isSafeHttpsUrl(oferta.imagem_url)) {
-            const img = document.createElement("img");
-            img.src = oferta.imagem_url;
-            img.alt = String(oferta.titulo || oferta.nome_produto || "Produto em oferta");
-            img.loading = "lazy";
-            img.decoding = "async";
-            img.addEventListener("error", mountThumbFallback);
-            thumbWrap.appendChild(img);
-          } else {
-            mountThumbFallback();
-          }
+        function tituloOferta(oferta) {
+          return String(oferta.titulo || oferta.nome_produto || "Achado Gamestore");
+        }
 
-          const body = document.createElement("div");
-          body.className = "deal-body";
+        function descontoInteiro(oferta) {
+          return Math.floor(Number(oferta.desconto_percent || 0));
+        }
 
-          // Badges de loja + destaque factual
-          const badges = document.createElement("div");
-          badges.className = "deal-badges";
-
-          const stBadge = document.createElement("span");
-          stBadge.className = "deal-store deal-store--" + slug;
-          stBadge.textContent = storeLabel(slug, oferta.loja);
-          badges.appendChild(stBadge);
-
-          if (oferta.menor_preco_historico === true) {
-            const minTag = document.createElement("span");
-            minTag.className = "deal-tag deal-tag--minima";
-            minTag.textContent = "Mínima observada";
-            badges.appendChild(minTag);
-          } else if (Number(oferta.desconto_percent || 0) >= 5) {
-            const offTag = document.createElement("span");
-            offTag.className = "deal-tag deal-tag--off";
-            offTag.textContent = "-" + Number(oferta.desconto_percent).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "% OFF";
-            badges.appendChild(offTag);
-          }
-
-          const titleEl = document.createElement("h3");
-          titleEl.className = "deal-title";
-          titleEl.textContent = String(oferta.titulo || oferta.nome_produto || "Achado Gamestore");
-
-          const footer = document.createElement("div");
-          footer.className = "deal-footer";
-
-          const priceGroup = document.createElement("div");
-          priceGroup.className = "deal-price-group";
-
-          if (oferta.economia_relevante === true && Number(oferta.preco_referencia || 0) > Number(oferta.preco_atual || 0)) {
-            const oldRow = document.createElement("div");
-            oldRow.className = "deal-old-row";
-
-            const oldPrice = document.createElement("span");
-            oldPrice.className = "deal-old-price";
-            oldPrice.textContent = "De " + formatBrl(oferta.preco_referencia);
-            oldRow.appendChild(oldPrice);
-
-            if (Number(oferta.economia_reais || 0) >= 10) {
-              const savEl = document.createElement("span");
-              savEl.className = "deal-savings";
-              savEl.textContent = "Economize " + formatBrl(oferta.economia_reais);
-              oldRow.appendChild(savEl);
-            }
-            priceGroup.appendChild(oldRow);
-          }
-
-          const priceEl = document.createElement("span");
-          priceEl.className = "deal-price";
-          priceEl.textContent = formatBrl(oferta.preco_atual);
-          priceGroup.appendChild(priceEl);
-
-          const cta = document.createElement("a");
-          cta.className = "deal-cta";
-          cta.href = oferta.url_afiliado;
-          cta.target = "_blank";
-          cta.rel = "noopener noreferrer";
-          cta.textContent = "Ver oferta ->";
-          cta.setAttribute("aria-label", "Ver oferta de " + String(oferta.titulo || oferta.nome_produto || "produto") + " na loja oficial");
-          cta.addEventListener("click", function () {
+        function rastrearClique(link, oferta) {
+          link.addEventListener("click", function () {
             const precoNum = Number(oferta.preco_atual || 0);
             const posNum = Number(oferta.posicao || 0);
-            const descNum = Number(oferta.desconto_percent || 0);
             trackEvent("click_produto", {
               item_id: String(oferta.id || ""),
-              item_name: String(oferta.titulo || oferta.nome_produto || ""),
+              item_name: tituloOferta(oferta),
               loja: String(oferta.loja || ""),
               categoria: String(oferta.categoria || ""),
               preco_atual: precoNum,
-              desconto_percent: descNum,
+              desconto_percent: Number(oferta.desconto_percent || 0),
               menor_preco_historico: Boolean(oferta.menor_preco_historico),
               posicao: posNum,
               link_url: oferta.url_afiliado,
@@ -1305,7 +818,7 @@
               items: [
                 {
                   item_id: String(oferta.id || ""),
-                  item_name: String(oferta.titulo || oferta.nome_produto || ""),
+                  item_name: tituloOferta(oferta),
                   affiliation: String(oferta.loja || ""),
                   item_category: String(oferta.categoria || ""),
                   price: precoNum,
@@ -1314,24 +827,175 @@
               ],
             });
           });
+        }
 
-          footer.appendChild(priceGroup);
-          footer.appendChild(cta);
+        function linkOferta(oferta, classe) {
+          const a = el("a", classe);
+          a.href = oferta.url_afiliado;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          rastrearClique(a, oferta);
+          return a;
+        }
 
-          body.appendChild(badges);
-          body.appendChild(titleEl);
-          body.appendChild(footer);
+        function botaoOferta(oferta, texto) {
+          const a = linkOferta(oferta, "botao");
+          a.append(texto, icone("forma-seta", "seta"));
+          a.setAttribute("aria-label", texto + ": " + tituloOferta(oferta));
+          return a;
+        }
 
-          card.appendChild(thumbWrap);
-          card.appendChild(body);
+        function precoEl(oferta, classe) {
+          const p = el("p", "preco " + classe);
+          const partes = formatBrl(oferta.preco_atual).replace(/^R\$\s/, "").split(",");
+          p.append(el("span", "sr-only", formatBrl(oferta.preco_atual)));
+          const visivel = [el("small", "", "R$"), el("span", "", partes[0]), el("small", "", "," + partes[1])];
+          visivel.forEach(function (parte) {
+            parte.setAttribute("aria-hidden", "true");
+            p.appendChild(parte);
+          });
+          return p;
+        }
+
+        function precoAnterior(oferta, classe) {
+          if (oferta.economia_relevante !== true || !(Number(oferta.preco_referencia || 0) > Number(oferta.preco_atual || 0))) return null;
+          const p = el("p", classe, "De ");
+          p.appendChild(el("s", "", formatBrl(oferta.preco_referencia)));
+          if (Number(oferta.economia_reais || 0) >= 10) {
+            p.append(", economize " + formatBrl(oferta.economia_reais));
+          }
+          return p;
+        }
+
+        function seloOferta(oferta) {
+          const minima = oferta.menor_preco_historico === true;
+          if (!minima && descontoInteiro(oferta) < 5) return null;
+          const selo = el("div", minima ? "selo" : "selo selo--desconto");
+          selo.append(icone("forma-selo"), el("span", "", minima ? "Mínima observada" : "-" + descontoInteiro(oferta) + "%"));
+          return selo;
+        }
+
+        function montarFoto(palco, oferta, imediata) {
+          function semFoto() {
+            const fb = el("span", "sem-foto", String(oferta.categoria || storeLabel(oferta)));
+            const antiga = palco.querySelector("img");
+            if (antiga) antiga.replaceWith(fb);
+            else palco.prepend(fb);
+          }
+          palco.replaceChildren();
+          if (isSafeHttpsUrl(oferta.imagem_url)) {
+            const img = document.createElement("img");
+            img.alt = "";
+            img.decoding = "async";
+            if (imediata) img.fetchPriority = "high";
+            else img.loading = "lazy";
+            img.addEventListener("error", semFoto);
+            img.src = oferta.imagem_url;
+            palco.appendChild(img);
+          } else {
+            semFoto();
+          }
+          const selo = seloOferta(oferta);
+          if (selo) palco.appendChild(selo);
+        }
+
+        function botaoTelegram() {
+          const a = el("a", "botao");
+          a.href = TELEGRAM_URL;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.append("Ver ofertas no Telegram", icone("forma-seta", "seta"));
+          a.addEventListener("click", function () {
+            trackEvent("click_destino", { destino: "telegram", link_url: TELEGRAM_URL });
+          });
+          return a;
+        }
+
+        function renderCapa() {
+          document.getElementById("capa").classList.remove("carregando");
+          if (!ofertaCapa) {
+            chamadasEl.hidden = true;
+            capaTextoEl.replaceChildren(
+              el("h2", "materia-titulo", falhou ? "A edição de hoje não abriu" : "A próxima edição está a caminho"),
+              el("p", "materia-de", falhou ? "Recarregue a página ou veja os achados no canal." : "Os achados entram às 10h, 15h e 20h, horário de Brasília."),
+              botaoTelegram()
+            );
+            capaTextoEl.lastChild.style.marginTop = "18px";
+            return;
+          }
+
+          montarFoto(capaFotoEl, ofertaCapa, true);
+          capaFotoEl.classList.add("entra");
+          const partes = [el("h2", "materia-titulo", tituloOferta(ofertaCapa))];
+          const antes = precoAnterior(ofertaCapa, "materia-de");
+          if (antes) partes.push(antes);
+          partes.push(precoEl(ofertaCapa, "materia-preco"), botaoOferta(ofertaCapa, "Ver oferta " + naLoja(ofertaCapa)));
+          capaTextoEl.replaceChildren.apply(capaTextoEl, partes);
+
+          // Chamadas de capa: os maiores descontos reais da rodada
+          const chamadas = todasOfertas
+            .filter(function (o) { return o !== ofertaCapa && descontoInteiro(o) >= 5; })
+            .sort(function (a, b) { return Number(b.desconto_percent) - Number(a.desconto_percent); })
+            .slice(0, 3);
+          chamadasEl.replaceChildren.apply(chamadasEl, chamadas.map(function (o) {
+            const li = el("li");
+            const a = linkOferta(o);
+            a.append(el("b", "", descontoInteiro(o) + "% off"), el("span", "", tituloOferta(o)));
+            li.appendChild(a);
+            return li;
+          }));
+          chamadasEl.hidden = chamadas.length === 0;
+        }
+
+        function renderEmptyState(titleText, subText, acao) {
+          const box = el("div", "vazio");
+          box.append(el("p", "vazio-titulo", titleText), el("p", "", subText));
+          if (acao) box.appendChild(acao);
+          gridEl.replaceChildren(box);
+        }
+
+        function createDealCard(oferta) {
+          const destaque = oferta.menor_preco_historico === true || descontoInteiro(oferta) >= 45;
+          const card = el("article", "oferta oferta--" + slugLoja(oferta) + (destaque ? " oferta--destaque" : ""));
+          card.style.viewTransitionName = "oferta-" + Number(oferta.posicao || 0);
+          const miolo = el("div", "oferta-miolo");
+          const foto = el("div", "oferta-foto");
+          montarFoto(foto, oferta, false);
+
+          const texto = el("div", "oferta-texto");
+          texto.appendChild(el("h3", "oferta-titulo", tituloOferta(oferta)));
+          const antes = precoAnterior(oferta, "oferta-de");
+          if (antes) texto.appendChild(antes);
+          texto.append(precoEl(oferta, "oferta-preco"), botaoOferta(oferta, "Ver " + naLoja(oferta)));
+
+          miolo.append(foto, texto);
+          card.appendChild(miolo);
           return card;
         }
 
+        function limparFiltros() {
+          termoBusca = "";
+          searchEl.value = "";
+          selecionarSecao("todas");
+          searchEl.focus();
+        }
+
         function renderVitrine() {
-          if (!gridEl) return;
+          if (todasOfertas.length === 0) {
+            countEl.textContent = falhou ? "Vitrine temporariamente indisponível" : "Aguardando a próxima rodada do radar";
+            renderEmptyState(
+              falhou ? "Não deu para carregar as ofertas" : "Nenhuma oferta nesta rodada ainda",
+              falhou
+                ? "Recarregue a página, entre no Telegram @promosgeektech ou abra uma das vitrines oficiais abaixo."
+                : "Os achados entram às 10h, 15h e 20h. Enquanto isso, entre no Telegram @promosgeektech ou abra uma das vitrines oficiais abaixo."
+            );
+            return;
+          }
+
           const buscaNorm = normalizeSearch(termoBusca.trim());
+          const semFiltro = filtroAtivo === "todas" && !buscaNorm;
           const filtradas = todasOfertas.filter(function (item) {
-            if (!isSafeHttpsUrl(item.url_afiliado)) return false;
+            if (semFiltro && item === ofertaCapa) return false;
             if (filtroAtivo === "minima" && item.menor_preco_historico !== true) return false;
             if (filtroAtivo !== "todas" && filtroAtivo !== "minima" && item.loja_slug !== filtroAtivo) return false;
             if (buscaNorm) {
@@ -1341,27 +1005,20 @@
             return true;
           });
 
-          if (countEl) {
-            if (todasOfertas.length === 0) {
-              countEl.textContent = "Rodadas 10h, 15h e 20h";
-            } else {
-              countEl.textContent = filtradas.length + (filtradas.length === 1 ? " oferta ativa" : " ofertas ativas");
+          const n = filtradas.length;
+          countEl.textContent = n === 0 && !semFiltro
+            ? "Nenhuma oferta encontrada"
+            : n + (n === 1 ? " oferta" : " ofertas") + (semFiltro ? " e mais a da capa" : "");
+
+          if (n === 0) {
+            if (semFiltro) {
+              gridEl.replaceChildren();
+              return;
             }
-          }
-
-          if (todasOfertas.length === 0) {
-            renderEmptyState(
-              "Aguardando a próxima rodada do radar",
-              "Os achados entram automaticamente às 10h, 15h e 20h BRT. Enquanto isso, entre no Telegram @promosgeektech ou acesse as vitrines oficiais abaixo."
-            );
-            return;
-          }
-
-          if (filtradas.length === 0) {
-            renderEmptyState(
-              "Nenhum achado para esse filtro",
-              "Limpe a busca ou selecione Todas para ver os produtos desta rodada."
-            );
+            const botao = el("button", "botao", "Ver todas as ofertas");
+            botao.type = "button";
+            botao.addEventListener("click", limparFiltros);
+            renderEmptyState("Nenhum achado por aqui", "Esse produto não está na edição de agora. Tente outro termo ou outra loja.", botao);
             return;
           }
 
@@ -1372,44 +1029,69 @@
           gridEl.replaceChildren(frag);
         }
 
-        filterButtons.forEach(function (pill) {
-          pill.addEventListener("click", function () {
-            filtroAtivo = pill.getAttribute("data-filtro") || "todas";
-            filterButtons.forEach(function (other) {
-              const ativo = other === pill;
-              other.classList.toggle("is-active", ativo);
-              other.setAttribute("aria-pressed", ativo ? "true" : "false");
+        // Quem filtra no meio da lista volta ao começo dos resultados
+        function voltarAoInicioDaLista() {
+          const alturaIndice = document.querySelector(".indice").offsetHeight;
+          const topo = countEl.getBoundingClientRect().top;
+          if (topo < alturaIndice) window.scrollBy({ top: topo - alturaIndice, behavior: "instant" });
+        }
+
+        function selecionarSecao(filtro) {
+          function virarPagina() {
+            filtroAtivo = filtro;
+            document.body.dataset.secao = filtro;
+            filterButtons.forEach(function (b) {
+              const ativo = b.getAttribute("data-filtro") === filtro;
+              b.classList.toggle("is-active", ativo);
+              b.setAttribute("aria-pressed", ativo ? "true" : "false");
             });
-            trackEvent("filter_vitrine", { filtro: filtroAtivo });
             renderVitrine();
+            voltarAoInicioDaLista();
+          }
+          if (typeof document.startViewTransition === "function" && !semMovimento.matches) {
+            document.startViewTransition(virarPagina);
+          } else {
+            virarPagina();
+          }
+        }
+
+        filterButtons.forEach(function (botao) {
+          botao.addEventListener("click", function () {
+            const filtro = botao.getAttribute("data-filtro") || "todas";
+            trackEvent("filter_vitrine", { filtro: filtro });
+            selecionarSecao(filtro);
+            const faixa = botao.parentElement;
+            faixa.scrollTo({
+              left: botao.offsetLeft - faixa.offsetLeft - (faixa.clientWidth - botao.offsetWidth) / 2,
+              behavior: semMovimento.matches ? "auto" : "smooth",
+            });
           });
         });
 
-        if (searchEl) {
-          searchEl.addEventListener("input", function () {
-            termoBusca = searchEl.value || "";
-            renderVitrine();
-          });
-        }
+        searchEl.addEventListener("input", function () {
+          termoBusca = searchEl.value || "";
+          renderVitrine();
+          voltarAoInicioDaLista();
+        });
 
         async function carregarVitrine() {
           try {
             const resp = await fetch("./ofertas.json", { cache: "no-store" });
             if (!resp.ok) throw new Error("HTTP " + resp.status);
             const dados = await resp.json();
-            todasOfertas = Array.isArray(dados && dados.ofertas) ? dados.ofertas : [];
-            if (updatedEl && dados && typeof dados.atualizado_label === "string" && dados.atualizado_label.trim()) {
-              updatedEl.textContent = dados.atualizado_label.trim();
+            todasOfertas = (Array.isArray(dados && dados.ofertas) ? dados.ofertas : []).filter(function (item) {
+              return item && isSafeHttpsUrl(item.url_afiliado);
+            });
+            if (dados && typeof dados.atualizado_label === "string" && dados.atualizado_label.trim()) {
+              updatedEl.textContent = "Edição de " + dados.atualizado_label.replace(/\s*BRT\s*$/, "").trim();
             }
-            renderVitrine();
           } catch (_) {
             todasOfertas = [];
-            if (countEl) countEl.textContent = "Vitrines oficiais abaixo";
-            renderEmptyState(
-              "Vitrine temporariamente indisponível",
-              "Acesse os achados ao vivo no Telegram @promosgeektech ou abra diretamente as vitrines parceiras abaixo."
-            );
+            falhou = true;
           }
+          ofertaCapa = todasOfertas[0] || null;
+          renderCapa();
+          renderVitrine();
         }
 
         carregarVitrine();
