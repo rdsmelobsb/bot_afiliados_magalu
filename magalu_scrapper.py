@@ -452,9 +452,9 @@ def coletar_catalogo_magalu(
     """
     if max_paginas is None:
         try:
-            max_paginas = int(os.getenv("MAGALU_MAX_PAGES", "10"))
+            max_paginas = int(os.getenv("MAGALU_MAX_PAGES", "17"))
         except ValueError:
-            max_paginas = 10
+            max_paginas = 17
     max_paginas = max(1, int(max_paginas))
     fixas = max(1, math.ceil(max_paginas * 0.6))
     fn = extrator_fn or extrair_dados_magalu_live
