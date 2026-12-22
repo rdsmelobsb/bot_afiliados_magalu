@@ -13,13 +13,11 @@ except ImportError:  # pragma: no cover
 
 AMAZON_TAG_PADRAO = "rdsmelobsb-20"
 
+# "Produtos em alta" (movers-and-shakers) ficou de fora: a página responde 200, mas sem produtos no HTML.
 ROTAS_AMAZON_PADRAO = [
     ("https://www.amazon.com.br/gp/bestsellers/videogames", "Games"),
     ("https://www.amazon.com.br/gp/bestsellers/computers", "Informática"),
     ("https://www.amazon.com.br/gp/bestsellers/electronics", "Áudio & Geek"),
-    ("https://www.amazon.com.br/gp/movers-and-shakers/videogames", "Games"),
-    ("https://www.amazon.com.br/gp/movers-and-shakers/computers", "Informática"),
-    ("https://www.amazon.com.br/gp/movers-and-shakers/electronics", "Áudio & Geek"),
 ]
 
 # Tabela aproximada de comissões Amazon Associados Brasil (%)
@@ -438,7 +436,8 @@ def coletar_catalogo_amazon(
         http_get = requests.get
 
     lista_rotas = list(rotas) if rotas is not None else list(ROTAS_AMAZON_PADRAO)
-    if rotas is None and len(lista_rotas) > int(max_rotas):
+    if rotas is None and len(lista_rotas) >= int(max_rotas):
+        # Ordem aleatória: se o Circuit Breaker abrir, não corta sempre a mesma categoria.
         lista_rotas = random.sample(lista_rotas, k=int(max_rotas))
     else:
         lista_rotas = lista_rotas[: int(max_rotas)]

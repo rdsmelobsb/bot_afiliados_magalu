@@ -430,6 +430,21 @@ class TestAmazonScraper(unittest.TestCase):
         self.assertEqual(stats_bloq["bloqueios_waf"], 2)
         self.assertTrue(stats_bloq["circuit_breaker_ativado"])
 
+    def test_rotas_padrao_cobrem_os_tres_mais_vendidos_em_ordem_variada(self):
+        resp = MagicMock(status_code=200, text="<html></html>")
+        ordens = set()
+        for _ in range(60):
+            http_get = MagicMock(return_value=resp)
+            amazon_scraper.coletar_catalogo_amazon(http_get=http_get, pausa_segundos=0)
+            urls = tuple(c.args[0] for c in http_get.call_args_list)
+            self.assertEqual(
+                {u.split("/gp/")[1] for u in urls},
+                {"bestsellers/videogames", "bestsellers/computers", "bestsellers/electronics"},
+            )
+            self.assertEqual(len(urls), 3)
+            ordens.add(urls)
+        self.assertGreater(len(ordens), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
