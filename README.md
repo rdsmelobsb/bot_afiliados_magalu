@@ -14,7 +14,7 @@ O **Alpha-Profit** roda no GitHub Actions por meio do `workflow_dispatch` aciona
 ```mermaid
 flowchart TD
     subgraph Coleta ["1. Mineração Multi-Plataforma + RSS"]
-        M1["Magazine Luiza<br/>(5 vitrines, 3 sorteadas/rodada)"]
+        M1["Magazine Luiza<br/>(5 vitrines, até 10 páginas cada por rodada)"]
         M2["Mercado Livre<br/>(Vitrine Social + 17 subnichos, 7 sorteados)"]
         RSS["Feeds RSS PT-BR (15h BRT)<br/>(Adrenaline, Tecnoblog, Canaltech, Voxel)"]
     end

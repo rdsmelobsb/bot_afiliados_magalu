@@ -427,6 +427,100 @@ def extrair_dados_magalu_live(url):
     return df, total_pages
 
 
+POOL_MAGALU = [
+    "https://www.magazinevoce.com.br/magazinedealz/informatica/l/in/",
+    "https://www.magazinevoce.com.br/magazinedealz/games/l/ga/",
+    "https://www.magazinevoce.com.br/magazinedealz/tv-e-video/l/et/",
+    "https://www.magazinevoce.com.br/magazinedealz/celulares-e-smartphones/l/te/",
+    "https://www.magazinevoce.com.br/magazinedealz/audio/l/ea/",
+]
+
+
+def coletar_catalogo_magalu(
+    urls_base=None,
+    max_paginas=None,
+    extrator_fn=None,
+    pausa_segundos=2,
+):
+    """
+    Percorre as vitrines Magalu usando o total de páginas informado pelo próprio site.
+      - Vitrine com até `max_paginas` páginas: lê todas.
+      - Vitrine maior: lê sempre as primeiras (60% do limite) e sorteia o restante entre as
+        páginas profundas, para que o catálogo inteiro entre no radar ao longo das rodadas.
+    Falha numa página encerra só aquela vitrine; duas vitrines seguidas com falha encerram a coleta.
+    Retorna (lista_de_dataframes, stats).
+    """
+    if max_paginas is None:
+        try:
+            max_paginas = int(os.getenv("MAGALU_MAX_PAGES", "10"))
+        except ValueError:
+            max_paginas = 10
+    max_paginas = max(1, int(max_paginas))
+    fixas = max(1, math.ceil(max_paginas * 0.6))
+    fn = extrator_fn or extrair_dados_magalu_live
+
+    dfs = []
+    skus_vistos = set()
+    stats = {"paginas_lidas": 0, "itens_unicos": 0, "vitrines_com_falha": 0, "interrompida": False}
+    falhas_seguidas = 0
+
+    for url_base in (POOL_MAGALU if urls_base is None else urls_base):
+        logging.info(f"Vasculhando vitrine Magalu: {url_base}")
+        fila = [1]
+        total_paginas = 1
+        lidas = novos_vitrine = 0
+        falhou = False
+
+        while fila:
+            pagina = fila.pop(0)
+            df_pagina, total = fn(f"{url_base}?page={pagina}")
+            if pausa_segundos:
+                time.sleep(pausa_segundos)
+
+            if df_pagina is None:
+                logging.warning(f"Magalu: falha ou bloqueio WAF ao coletar página {pagina}; interrompendo vitrine.")
+                falhou = True
+                break
+
+            lidas += 1
+            if pagina == 1:
+                try:
+                    total_paginas = max(1, int(total or 1))
+                except (TypeError, ValueError):
+                    total_paginas = 1
+                if total_paginas <= max_paginas:
+                    fila = list(range(2, total_paginas + 1))
+                else:
+                    profundas = random.sample(range(fixas + 1, total_paginas + 1), k=max_paginas - fixas)
+                    fila = list(range(2, fixas + 1)) + sorted(profundas)
+
+            # Página vazia pode ser só efeito dos filtros de termos: segue para a próxima.
+            if df_pagina.empty:
+                logging.info(f"Magalu: página {pagina} sem produtos aproveitáveis.")
+                continue
+
+            df_novos = df_pagina[~df_pagina["sku"].isin(skus_vistos)].drop_duplicates(subset="sku")
+            skus_vistos.update(df_novos["sku"])
+            novos_vitrine += len(df_novos)
+            if not df_novos.empty:
+                dfs.append(df_novos)
+
+        stats["paginas_lidas"] += lidas
+        stats["itens_unicos"] += novos_vitrine
+        logging.info(
+            f"Magalu: {lidas} páginas lidas de {total_paginas} disponíveis -> {novos_vitrine} produtos novos."
+        )
+
+        falhas_seguidas = falhas_seguidas + 1 if falhou else 0
+        stats["vitrines_com_falha"] += int(falhou)
+        if falhas_seguidas >= 2:
+            stats["interrompida"] = True
+            logging.warning("⚡ Magalu: duas vitrines seguidas com falha. Encerrando a coleta Magalu nesta execução.")
+            break
+
+    return dfs, stats
+
+
 # --- Módulo Mercado Livre Afiliados ---
 
 TABELA_COMISSAO_MERCADOLIVRE = {
@@ -3981,16 +4075,6 @@ def main(argv=None):
         # Carrega histórico das últimas 72h (anti-repetição) direto do SQLite
         historico_postados = carregar_historico_postados(horas_validade=72, conn=conn_db)
 
-        POOL_MAGALU = [
-            "https://www.magazinevoce.com.br/magazinedealz/informatica/l/in/",
-            "https://www.magazinevoce.com.br/magazinedealz/games/l/ga/",
-            "https://www.magazinevoce.com.br/magazinedealz/tv-e-video/l/et/",
-            "https://www.magazinevoce.com.br/magazinedealz/celulares-e-smartphones/l/te/",
-            "https://www.magazinevoce.com.br/magazinedealz/audio/l/ea/",
-        ]
-        # Sorteia 3 categorias da Magalu por execução para variar o catálogo
-        URLS_BASE_MAGALU = random.sample(POOL_MAGALU, k=3)
-
         URL_ML_SOCIAL = URL_ML_SOCIAL_PADRAO
 
         # Pool diversificado de buscas e subcategorias no subdomínio lista. (protegido por Circuit Breaker)
@@ -4018,24 +4102,13 @@ def main(argv=None):
 
         # --- 1. RASPAGEM DA MAGAZINE LUIZA ---
         logging.info("--- Vasculhando vitrines da Magazine Luiza ---")
-        for url_base in URLS_BASE_MAGALU:
-            logging.info(f"Vasculhando vitrine Magalu: {url_base}")
-            pagina_inicial = random.choice([1, 1, 2, 3])
-            for pagina in range(pagina_inicial, pagina_inicial + 4):
-                url_paginada = f"{url_base}?page={pagina}"
-                logging.info(f"Magalu: Buscando página {pagina}...")
-
-                df_pagina, _ = extrair_dados_magalu_live(url_paginada)
-
-                if df_pagina is None:
-                    logging.warning(f"Magalu: falha ou bloqueio WAF ao coletar página {pagina}; interrompendo vitrine.")
-                    break
-                if df_pagina.empty:
-                    logging.info(f"Magalu: fim dos produtos na página {pagina}.")
-                    break
-
-                all_dfs.append(df_pagina)
-                time.sleep(2)
+        dfs_magalu, stats_mg = coletar_catalogo_magalu()
+        all_dfs.extend(dfs_magalu)
+        logging.info(
+            f"📦 Resumo Magalu: {stats_mg['itens_unicos']} itens únicos "
+            f"(páginas={stats_mg['paginas_lidas']}, vitrines_com_falha={stats_mg['vitrines_com_falha']}, "
+            f"interrompida={stats_mg['interrompida']})."
+        )
 
         # --- 2. RASPAGEM DO MERCADO LIVRE (www.mercadolivre.com.br + Circuit Breaker em lista.) ---
         logging.info("--- Vasculhando vitrine social, catálogo www e buscas do Mercado Livre ---")
