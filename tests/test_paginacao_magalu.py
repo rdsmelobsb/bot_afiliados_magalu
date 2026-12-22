@@ -84,4 +84,4 @@ def test_padrao_cobre_as_cinco_vitrines_e_aceita_ambiente_invalido(monkeypatch):
 
     bot.coletar_catalogo_magalu(extrator_fn=extrator, pausa_segundos=0)
     assert len(bot.POOL_MAGALU) == 5
-    assert len(chamadas) == 50
+    assert len(chamadas) == 5 * 17
