@@ -95,6 +95,28 @@ class TestVitrineHtml(unittest.TestCase):
             self.assertEqual(total, 0)
             self.assertEqual(html, primeira)
 
+    def test_queda_medida_pelo_radar_aparece(self):
+        _, html = self.gerar([
+            _oferta(queda_real_percent=69.9),
+            _oferta(id="SKU2", posicao=2, titulo="Loja", desconto_percent=49.2, queda_real_percent=4.9),
+            _oferta(id="SKU3", posicao=3, titulo="Radar", desconto_percent=0, queda_real_percent=36.8),
+        ])
+        self.assertIn("69% abaixo do habitual</p>", html)
+        self.assertNotIn("4% abaixo", html)
+        chamadas = re.findall(r"<li><a [^>]*><b>(.*?)</b><span>(.*?)</span>", html)
+        self.assertEqual(chamadas, [("36% abaixo do habitual", "Radar"), ("49% off", "Loja")])
+        destaques = re.findall(r'oferta--destaque".*?class="oferta-titulo">(.*?)<', html)
+        self.assertEqual(destaques, ["Radar"])
+
+    def test_secoes_trazem_a_contagem_e_titulo_cortado_fica_limpo(self):
+        _, html = self.gerar([
+            _oferta(menor_preco_historico=True),
+            _oferta(id="SKU2", posicao=2, loja_slug="amazon", titulo="Headset, Som 7.1,..."),
+        ])
+        for nome, total in (("Todas", 2), ("Mercado Livre", 0), ("Amazon", 1), ("Magalu", 1), ("Mínima observada", 1)):
+            self.assertIn(f'>{nome} <span class="qtd">{total}</span></button>', html)
+        self.assertIn('<h3 class="oferta-titulo">Headset, Som 7.1…</h3>', html)
+
     def test_trecho_ausente_falha_sem_gravar(self):
         pagina = self.docs / "index.html"
         pagina.write_text(pagina.read_text(encoding="utf-8").replace("<!-- gerado:ofertas -->", ""), encoding="utf-8")

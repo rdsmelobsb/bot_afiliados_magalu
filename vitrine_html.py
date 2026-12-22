@@ -35,7 +35,9 @@ def _brl(valor):
 
 
 def _titulo(oferta):
-    return str(oferta.get("titulo") or oferta.get("nome_produto") or "Achado Gamestore")
+    titulo = str(oferta.get("titulo") or oferta.get("nome_produto") or "Achado Gamestore")
+    # Título cortado pelo gerador: tira a pontuação solta antes das reticências
+    return re.sub(r"[\s,;:-]*\.\.\.$", "…", titulo)
 
 
 def _loja(oferta):
@@ -50,6 +52,21 @@ def _na_loja(oferta):
 
 def _desconto(oferta):
     return math.floor(float(oferta.get("desconto_percent") or 0))
+
+
+def _queda(oferta):
+    """Queda contra a mediana do histórico; abaixo de 5% não vira destaque."""
+    queda = math.floor(float(oferta.get("queda_real_percent") or 0))
+    return queda if queda >= 5 else 0
+
+
+def _vantagem(oferta):
+    return max(_queda(oferta), _desconto(oferta))
+
+
+def _peso_na_capa(oferta):
+    """Na capa, queda forte medida pelo radar vem antes do desconto que a loja anuncia."""
+    return 100 + _queda(oferta) if _queda(oferta) >= 20 else _vantagem(oferta)
 
 
 def _https(url):
@@ -88,6 +105,15 @@ def _preco_anterior(oferta, classe):
     return f'<p class="{classe}">De <s>{_brl(referencia)}</s>{extra}</p>'
 
 
+def _faixa_queda(oferta, classe):
+    if not _queda(oferta):
+        return ""
+    return (
+        f'<p class="queda {classe}"><svg aria-hidden="true"><use href="#forma-queda"></use></svg>'
+        f"{_queda(oferta)}% abaixo do habitual</p>"
+    )
+
+
 def _foto(oferta, imediata):
     if _https(oferta.get("imagem_url")):
         prioridade = 'fetchpriority="high"' if imediata else 'loading="lazy"'
@@ -102,38 +128,64 @@ def _foto(oferta, imediata):
     return foto
 
 
+def _capa_foto(oferta):
+    atalho = ' class="materia-foto-link" tabindex="-1" aria-hidden="true"'
+    return _foto(oferta, True) + _abre_link(oferta, atalho) + "></a>"
+
+
 def _capa_texto(oferta):
     return (
         f'<h2 class="materia-titulo">{escape(_titulo(oferta))}</h2>'
         + _preco_anterior(oferta, "materia-de")
+        + _faixa_queda(oferta, "materia-queda")
         + _preco(oferta, "materia-preco")
         + _botao(oferta, f"Ver oferta {_na_loja(oferta)}")
     )
 
 
+def _chamada(oferta):
+    if _peso_na_capa(oferta) > 100 or _queda(oferta) >= _desconto(oferta):
+        return f"{_queda(oferta)}% abaixo do habitual"
+    return f"{_desconto(oferta)}% off"
+
+
 def _chamadas(ofertas):
     maiores = sorted(
-        (o for o in ofertas[1:] if _desconto(o) >= 5),
-        key=lambda o: float(o["desconto_percent"]),
+        (o for o in ofertas[1:] if _vantagem(o) >= 5),
+        key=_peso_na_capa,
         reverse=True,
     )[:3]
     return "".join(
-        f"<li>{_abre_link(o)}><b>{_desconto(o)}% off</b><span>{escape(_titulo(o))}</span></a></li>" for o in maiores
+        f"<li>{_abre_link(o)}><b>{_chamada(o)}</b><span>{escape(_titulo(o))}</span></a></li>" for o in maiores
+    )
+
+
+def _secoes(ofertas):
+    minimas = sum(o.get("menor_preco_historico") is True for o in ofertas)
+    secoes = [("todas", "Todas", len(ofertas))]
+    secoes += [(slug, nome, sum(o.get("loja_slug") == slug for o in ofertas)) for slug, (nome, _) in LOJAS.items()]
+    secoes.append(("minima", "Mínima observada", minimas))
+    return "".join(
+        f'<button type="button" class="secao{" is-active" if slug == "todas" else ""}" data-filtro="{slug}" '
+        f'aria-pressed="{"true" if slug == "todas" else "false"}">{nome} <span class="qtd">{total}</span></button>'
+        for slug, nome, total in secoes
     )
 
 
 def _cartao(oferta):
     slug = oferta.get("loja_slug") if oferta.get("loja_slug") in LOJAS else "mercadolivre"
-    destaque = oferta.get("menor_preco_historico") is True or _desconto(oferta) >= 45
+    destaque = _queda(oferta) >= 20 or _desconto(oferta) >= 50
     return (
         f'<article class="oferta oferta--{slug}{" oferta--destaque" if destaque else ""}" '
         f'style="view-transition-name: oferta-{int(oferta.get("posicao") or 0)};">'
         f'<div class="oferta-miolo"><div class="oferta-foto">{_foto(oferta, False)}</div>'
         f'<div class="oferta-texto"><h3 class="oferta-titulo">{escape(_titulo(oferta))}</h3>'
         + _preco_anterior(oferta, "oferta-de")
+        + _faixa_queda(oferta, "oferta-queda")
+        + '<div class="oferta-compra">'
         + _preco(oferta, "oferta-preco")
         + _botao(oferta, f"Ver {_na_loja(oferta)}")
-        + "</div></div></article>"
+        + "</div></div></div></article>"
     )
 
 
@@ -236,9 +288,10 @@ def atualizar_pagina(docs="docs"):
         "dados": _dados_estruturados(dados, ofertas),
         "abre-capa": f'<section class="capa" id="capa" data-edicao="{escape(dados["atualizado_em"])}" aria-label="Oferta de capa">',
         "edicao": escape(f"Edição de {edicao}"),
-        "capa-foto": _foto(capa, True),
+        "capa-foto": _capa_foto(capa),
         "capa-texto": _capa_texto(capa),
         "chamadas": f'<ul class="chamadas" id="capa-chamadas" aria-label="Também nesta edição"{"" if chamadas else " hidden"}>{chamadas}</ul>',
+        "secoes": _secoes(ofertas),
         "contagem": f"{n} oferta{'' if n == 1 else 's'} e mais a da capa",
         "ofertas": "".join(map(_cartao, demais)),
     }

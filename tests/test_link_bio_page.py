@@ -150,10 +150,11 @@ class TestLinkBioPage(unittest.TestCase):
         self.assertIn('<meta property="og:locale" content="pt_BR" />', self.html)
         self.assertIn('<meta property="og:url" content="https://ofertasgamestore.com.br/" />', self.html)
         self.assertIn(
-            '<meta property="og:image" content="https://ofertasgamestore.com.br/assets/logo-gamestore.png" />',
+            '<meta property="og:image" content="https://ofertasgamestore.com.br/assets/compartilhar.png" />',
             self.html,
         )
-        self.assertIn('<meta name="twitter:card" content="summary" />', self.html)
+        self.assertTrue((self.docs_dir / "assets" / "compartilhar.png").is_file())
+        self.assertIn('<meta name="twitter:card" content="summary_large_image" />', self.html)
 
     def test_vitrine_viva_estrutura_filtros_ga4_produto_e_seguranca(self):
         import json
