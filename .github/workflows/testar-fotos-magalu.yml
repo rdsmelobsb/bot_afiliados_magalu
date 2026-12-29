@@ -1,0 +1,26 @@
+# Só leitura: mostra como o servidor de fotos responde ao runner. Não roda o bot nem publica nada.
+name: 'Testar fotos da Magalu (não publica)'
+
+on:
+  push:
+    branches: ['claude/intelligent-thompson-ui2tf3']
+    paths: ['.github/workflows/testar-fotos-magalu.yml']
+
+permissions: {}
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          B=https://a-static.mlcdn.com.br
+          P=resident-evil-village-para-ps4-capcom/magazineluiza/228827200/2839514a68bee4142dbee3812cd550da
+          ver() { echo "== $1"; shift; curl -sS -m 15 -o corpo -w '%{http_code} %{content_type} %{size_download}B\n' "$@" || true; file -b corpo | cut -c1-120; }
+          ver "800x600 simples" "$B/800x600/$P.jpg"
+          ver "800x600 com referer" -H 'Referer: https://www.magazinevoce.com.br/' "$B/800x600/$P.jpg"
+          ver "800x600 accept jpeg" -H 'Accept: image/jpeg' "$B/800x600/$P.jpg"
+          ver "420x420" "$B/420x420/$P.jpg"
+          ver "280x210" "$B/280x210/$P.jpg"
+          ver "1500x1500" "$B/1500x1500/$P.jpg"
+          head -c 300 corpo | strings | head -5
+          curl -sSI -m 15 "$B/800x600/$P.jpg" | grep -iv '^set-cookie' | head -15
