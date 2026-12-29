@@ -202,7 +202,7 @@ jobs:
             historico_metricas.json
           key: historico-bot-${{ github.run_id }}
 
-      - name: '4.6. Limpar (180d), Validar Integridade e Subir SQLite (Releases)'
+      - name: '4.6. Limpar (730d), Validar Integridade e Subir SQLite (Releases)'
         if: always() && env.DB_BASELINE != ''
         env:
           GH_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
@@ -212,7 +212,7 @@ jobs:
             echo "⚠️ alpha_profit.db ausente; pulando limpeza/upload para proteger db-latest."
             exit 0
           fi
-          python storage_db.py --cleanup --dias 180
+          python storage_db.py --cleanup --dias 730
           python storage_db.py --validate --baseline-count "${DB_BASELINE:-0}"
           gzip -c -9 alpha_profit.db > alpha_profit.db.gz
           ls -lh alpha_profit.db alpha_profit.db.gz

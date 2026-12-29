@@ -224,6 +224,10 @@ def registrar_precos_lote(conn, registros):
     return inseridos
 
 
+# Guarda 2 anos para comparar datas sazonais; as estatísticas seguem na janela de 180 dias.
+DIAS_RETENCAO_PRECOS = 730
+
+
 def obter_estatisticas_sku(
     conn,
     sku,
@@ -455,14 +459,14 @@ def migrar_jsons_legados(
 
 def limpar_historico_antigo(
     conn,
-    dias=180,
+    dias=DIAS_RETENCAO_PRECOS,
     dias_postados=30,
     dias_rss=90,
     executar_vacuum=True,
     data_referencia=None,
 ):
     """
-    Aplica janela deslizante de retenção (180 dias para preços) e compacta o banco via VACUUM.
+    Aplica janela deslizante de retenção (2 anos para preços) e compacta o banco via VACUUM.
     Grava a quantidade removida em metadados_sync para evitar falso positivo no guardrail.
     """
     ref_dt = (
@@ -544,7 +548,7 @@ def validar_integridade_db(
 ):
     """
     Valida PRAGMA integrity_check, tabelas obrigatórias, journal_mode=DELETE
-    e proteção contra queda abrupta de linhas (descontando expurgos legítimos de 180d).
+    e proteção contra queda abrupta de linhas (descontando expurgos legítimos da retenção).
     """
     detalhes = {
         "db_path": db_path,
@@ -654,7 +658,7 @@ def main():
     parser.add_argument("--postados-json", default="historico_postados.json", help="Caminho do historico_postados.json")
     parser.add_argument("--baseline", action="store_true", help="Imprime apenas o COUNT(*) atual de historico_precos")
     parser.add_argument("--cleanup", action="store_true", help="Limpa registros antigos (>N dias) e executa VACUUM")
-    parser.add_argument("--dias", type=int, default=180, help="Janela de retenção em dias (padrão: 180)")
+    parser.add_argument("--dias", type=int, default=DIAS_RETENCAO_PRECOS, help="Janela de retenção em dias (padrão: 730)")
     parser.add_argument("--validate", action="store_true", help="Valida integridade do DB antes do upload")
     parser.add_argument("--baseline-count", type=int, default=0, help="Baseline capturado no início da execução")
     parser.add_argument("--max-queda-pct", type=float, default=0.15, help="Tolerância máxima de queda injustificada (padrão: 0.15)")

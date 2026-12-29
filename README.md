@@ -77,7 +77,8 @@ flowchart TD
 - **Rastreamento Automático:** Toda URL do Mercado Livre recebe `matt_tool=61727000` e `matt_word=rafaelmelo825`.
 - **SQLite 180 dias (`alpha_profit.db`):**
   - Persiste `historico_precos`, `historico_postados`, `pautas_rss` e `metadados_sync` com `PRAGMA journal_mode=DELETE;` (zero arquivos `-wal`/`-shm`), restaurado e publicado via **GitHub Releases** em repositório privado (`db-latest`), com **snapshot semanal idempotente aos domingos** (`backup-YYYY-Www`) e **Artifact de 30 dias**.
-  - Validação pré-upload (`PRAGMA integrity_check == 'ok'`) e guarda contra queda abrupta após expurgo de `> 180` dias.
+  - Validação pré-upload (`PRAGMA integrity_check == 'ok'`) e guarda contra queda abrupta após expurgo de `> 730` dias.
+  - Preços ficam guardados por **2 anos** (`--dias 730`); mediana e mínima continuam calculadas sobre os últimos **180 dias**.
 - **Mínima observada** exige cinco dias anteriores de coleta e preço estritamente inferior a todas as mínimas da janela, inclusive a de hoje. Se o preço cai de R$ 100 para R$ 80 e depois sobe para R$ 90, só R$ 80 recebe o selo.
 - **Desconto da loja** usa o preço anterior informado pela loja. A queda histórica usa a mediana das mínimas diárias dos dias anteriores. De R$ 382,67 para R$ 357,74, o desconto é de 6,51% e a economia é de R$ 24,93, independentemente da mediana.
 - **Repetição** fica bloqueada por 72 horas entre rodadas, inclusive em catálogos pequenos. Uma nova queda de pelo menos 5% sobre o último preço publicado libera o item. Na ausência do preço anterior, a trava continua. Cada postagem registra produto, horário, canal, formato e preço. O histórico inclui links associados a pautas editoriais.

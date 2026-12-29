@@ -168,6 +168,32 @@ class TestStorageDB(unittest.TestCase):
         self.assertTrue(ok, msg=f"Esperava aprovação após limpeza legítima, veio: {detalhes}")
         self.assertEqual(detalhes["removidos_justificados"], 10)
 
+    def test_retencao_de_2_anos_nao_altera_estatisticas_de_180_dias(self):
+        for dt, val in [
+            ("2025-11-28", 50.0),  # ~1 ano: guardado, mas fora das estatísticas
+            ("2024-11-01", 40.0),  # > 730 dias: removido
+            ("2026-11-24", 200.0),
+        ]:
+            storage_db.registrar_preco_dia(self.conn, "ML_ANO", "Mercado Livre", val, data_coleta=dt)
+        self.conn.commit()
+
+        res = storage_db.limpar_historico_antigo(
+            self.conn, executar_vacuum=False, data_referencia="2026-11-25"
+        )
+        self.assertEqual(res["precos_removidos"], 1)
+        datas = [r[0] for r in self.conn.execute("SELECT data_coleta FROM historico_precos ORDER BY 1")]
+        self.assertEqual(datas, ["2025-11-28", "2026-11-24"])
+
+        stats = storage_db.obter_estatisticas_sku(
+            self.conn, "ML_ANO", "Mercado Livre", data_referencia="2026-11-25"
+        )
+        self.assertEqual(stats["dias_observados"], 1)
+        self.assertEqual(stats["min_180d"], 200.0)
+        self.assertEqual(stats["mediana_180d"], 200.0)
+
+        workflow = Path(storage_db.__file__).parent / ".github/workflows/alpha-profit-bot.yml"
+        self.assertIn("--cleanup --dias 730", workflow.read_text(encoding="utf-8"))
+
     def test_guarda_integridade_reprova_queda_anomala_e_corrupcao(self):
         for i in range(10):
             storage_db.registrar_preco_dia(
