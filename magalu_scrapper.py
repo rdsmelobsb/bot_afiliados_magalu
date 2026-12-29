@@ -4102,8 +4102,28 @@ def enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos):
     return oportunidades_dict
 
 
+def _publicar_raio_x_instagram(caso, link_no_telegram):
+    """Publica o card do Raio-X no feed do Instagram. Retorna True só com ID confirmado."""
+    import instagram_publisher as ig
+    if not ig.ig_habilitado():
+        return False
+    import raio_x_card
+    page_id, page_token = resolver_pagina()
+    ig_user_id = ig.resolver_ig_user_id(page_token)
+    if not page_id or not ig_user_id:
+        return False
+    oferta = caso["oferta"]
+    card = raio_x_card.gerar_card(
+        oferta["nome_produto"], caso["analise"], caso["serie"],
+        img_bytes=baixar_imagem_jpeg(oferta["imagem_url"]),
+    )
+    url_card = ig.subir_foto_oculta_fb_para_cdn(card, page_id, page_token)
+    legenda = raio_x_preco.legenda_instagram(caso, link_no_telegram)
+    return bool(ig.publicar_foto_feed_ig(ig_user_id, page_token, url_card, legenda))
+
+
 def _publicar_raio_x_isolado(conn_db, df_produtos):
-    """Publica o Raio-X do Preço do dia no Telegram e no Facebook. Retorna o SKU usado ou None."""
+    """Publica o Raio-X do Preço do dia no Telegram, Facebook e Instagram. Retorna o SKU usado ou None."""
     canais = []
     caso = None
     try:
@@ -4130,6 +4150,12 @@ def _publicar_raio_x_isolado(conn_db, df_produtos):
         )
     except Exception as err:
         logging.warning(f"Falha isolada no Raio-X do Preço (ofertas preservadas): {type(err).__name__}")
+    if caso:
+        try:
+            if _publicar_raio_x_instagram(caso, link_no_telegram="telegram" in canais):
+                canais.append("instagram.feed")
+        except Exception as err:
+            logging.warning(f"Falha isolada no Raio-X do Instagram: {type(err).__name__}")
     if not canais:
         return None
     # Registra mesmo com falha parcial: repetir o post seria pior do que perder um canal.

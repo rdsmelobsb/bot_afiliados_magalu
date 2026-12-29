@@ -126,3 +126,44 @@ def test_falha_no_facebook_nao_repete_no_telegram(conn, envio, monkeypatch):
     monkeypatch.setattr(bot, "disparar_facebook_page", Mock(side_effect=OSError("rede")))
     assert bot._publicar_raio_x_isolado(conn, pd.DataFrame(_produtos())) == "MAGALU_real"
     assert raio.ja_publicado_hoje(conn)
+
+
+def test_instagram_publica_card_com_historico_e_sem_url(conn, envio, monkeypatch, tmp_path):
+    import instagram_publisher as ig
+    from PIL import Image
+    import raio_x_card
+
+    monkeypatch.setenv("IG_ENABLED", "true")
+    monkeypatch.setenv("IG_USER_ID", "7")
+    destino, original = tmp_path / "card.jpg", raio_x_card.gerar_card
+    monkeypatch.setattr(raio_x_card, "gerar_card", lambda *a, **k: original(*a, arquivo_saida=str(destino), **k))
+    monkeypatch.setattr(ig, "subir_foto_oculta_fb_para_cdn", lambda *a: "https://cdn/card.jpg")
+    feed = Mock(return_value="123")
+    monkeypatch.setattr(ig, "publicar_foto_feed_ig", feed)
+    assert bot._publicar_raio_x_isolado(conn, pd.DataFrame(_produtos())) == "MAGALU_real"
+    assert Image.open(destino).size == (1080, 1350)
+    legenda = feed.call_args.args[3]
+    assert "Em 14 deles custava R$ 349,00." in legenda and "canal do Telegram" in legenda
+    assert "http" not in legenda and len(legenda) < 2200
+    canal = conn.execute("SELECT canal_resumo FROM historico_postados").fetchone()[0]
+    assert canal == "raio_x:telegram,facebook.feed,instagram.feed"
+
+
+def test_falha_no_instagram_preserva_os_outros_canais(conn, envio, monkeypatch):
+    monkeypatch.setattr(bot, "_publicar_raio_x_instagram", Mock(side_effect=OSError("rede")))
+    assert bot._publicar_raio_x_isolado(conn, pd.DataFrame(_produtos())) == "MAGALU_real"
+    assert raio.ja_publicado_hoje(conn)
+
+
+@pytest.mark.parametrize("sku", ["MAGALU_real", "MAGALU_normal"])
+def test_card_aceita_foto_e_nome_longo(conn, tmp_path, sku):
+    from io import BytesIO
+    from PIL import Image
+    import raio_x_card
+
+    foto = BytesIO()
+    Image.new("RGB", (300, 200), "red").save(foto, "JPEG")
+    caso = raio.escolher(conn, [p for p in _produtos() if p["sku"] == sku])
+    saida = raio_x_card.gerar_card("Headset Gamer " * 8, caso["analise"], caso["serie"],
+                                   img_bytes=foto.getvalue(), arquivo_saida=str(tmp_path / "c.jpg"))
+    assert Image.open(saida).size == (1080, 1350)

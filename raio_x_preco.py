@@ -205,14 +205,14 @@ def escolher(conn, produtos, filtro=None, data_referencia=None):
         analise = analisar(item.get("preco_atual"), item.get("preco_antigo"), serie, hoje)
         if not analise or (analise["tipo"] == "normal" and sku in divulgados):
             continue
-        casos.append((item, analise))
+        casos.append((item, analise, serie))
     if not casos:
         return None
 
     ultimo = storage_db.obter_metadado(conn, CHAVE_TIPO)[0]
     inicio = TIPOS.index(ultimo) + 1 if ultimo in TIPOS else 0
     ordem = {tipo: (i - inicio) % len(TIPOS) for i, tipo in enumerate(TIPOS)}
-    item, analise = min(casos, key=lambda c: (ordem[c[1]["tipo"]], -c[1]["forca"], str(c[0]["sku"])))
+    item, analise, serie = min(casos, key=lambda c: (ordem[c[1]["tipo"]], -c[1]["forca"], str(c[0]["sku"])))
 
     texto = montar_texto(_nome(item.get("nome_produto")), analise)
     url = str(item.get("url_afiliado") or "") if recomenda_compra(analise) else ""
@@ -221,6 +221,7 @@ def escolher(conn, produtos, filtro=None, data_referencia=None):
     return {
         "tipo": analise["tipo"],
         "analise": analise,
+        "serie": [*serie, (hoje, analise["preco"])],
         "oferta": {
             "sku_selecionado": str(item["sku"]), "nome_produto": _nome(item.get("nome_produto")),
             "loja": item.get("loja"), "categoria": item.get("categoria"),
@@ -228,6 +229,15 @@ def escolher(conn, produtos, filtro=None, data_referencia=None):
             "url_afiliado": url, "legenda_pronta": texto,
         },
     }
+
+
+def legenda_instagram(caso, link_no_telegram):
+    """Links não são clicáveis na legenda; o produto pode não estar na vitrine da bio."""
+    linhas = [montar_texto(caso["oferta"]["nome_produto"], caso["analise"])]
+    if link_no_telegram and recomenda_compra(caso["analise"]):
+        linhas += ["", "🔗 O link está no canal do Telegram: @promosgeektech",
+                   "Posso ganhar comissão se você comprar por ele."]
+    return "\n".join([*linhas, "", "#RaioXDoPreco #PromocaoGamer #Gamestore"])
 
 
 def marcar_publicado(conn, caso, agora=None):
