@@ -167,3 +167,30 @@ def test_card_aceita_foto_e_nome_longo(conn, tmp_path, sku):
     saida = raio_x_card.gerar_card("Headset Gamer " * 8, caso["analise"], caso["serie"],
                                    img_bytes=foto.getvalue(), arquivo_saida=str(tmp_path / "c.jpg"))
     assert Image.open(saida).size == (1080, 1350)
+
+
+def test_card_textos_cabem_e_tem_contraste():
+    """Textos em uma linha cabem mesmo com preço alto; cores passam de 4,5:1."""
+    import raio_x_card as card
+
+    def luz(cor):
+        canais = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in cor]
+        return 0.2126 * canais[0] + 0.7152 * canais[1] + 0.0722 * canais[2]
+
+    for fundo, destaque, suave, _ in card.CORES.values():
+        for cor in (card.CLARO, destaque, suave):
+            assert (luz(cor) + 0.05) / (luz(fundo) + 0.05) >= 4.5
+
+    casos = [
+        raio.analisar(7899.9, None, _serie([12999.9] * 13), HOJE),
+        raio.analisar(7499.0, None, _serie([4999.0] * 6 + [7999.0] * 3 + [4999.0] * 4 + [8499.0] * 3), HOJE),
+        raio.analisar(4999.0, 11999.0, _serie([4999.0] * 33), HOJE),
+    ]
+    assert [c["tipo"] for c in casos] == ["real", "oscila", "normal"]
+    util = card.W - card.PAD * 2
+    for caso in casos:
+        numero, manchete, resumo = card._mensagens(caso)
+        for texto, tamanho, peso in ((numero, 220, 900), (manchete, 60, 800), (resumo, 42, 600)):
+            fonte = card._caber(texto, tamanho, util, peso)
+            assert fonte.getlength(texto) / card.K <= util
+            assert fonte.size / card.K >= card.MIN_TEXTO
