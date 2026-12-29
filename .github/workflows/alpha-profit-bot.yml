@@ -132,6 +132,7 @@ jobs:
           FB_TOP3_NOITE_ENABLED: 'true'
           TELEGRAM_MAX_POSTS: '5'
           EXIGIR_QUEDA_REAL: 'true' # só publica preço >=5% abaixo da mediana do próprio histórico
+          RAIO_X_ENABLED: 'true' # 1 post por dia comparando o preço de hoje com o histórico próprio
           EDITORIAL_ENABLED: 'true'
           EDITORIAL_FB_POR_RODADA: '2'
           EDITORIAL_FB_TODAS_RODADAS: 'true'

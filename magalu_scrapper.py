@@ -31,10 +31,12 @@ from email.message import EmailMessage
 import csv 
 from urllib.parse import urlparse, parse_qs 
 import re 
+from html import escape
 import random
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
+import raio_x_preco
 import storage_db
 from catalogo_ofertas import indexar_candidatas, montar_oportunidades
 from precos import desconto_loja, numero_br
@@ -2143,6 +2145,8 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
         texto_caption += f"📉 <b>Desconto: {numero_br(desconto)}% OFF</b>\n"
     texto_caption += "\n"
     texto_caption += f"⚡ <i>{cta}</i>"
+    if oportunidade.get("legenda_pronta"):
+        texto_caption = escape(oportunidade["legenda_pronta"], quote=False)
 
     # Botão de Ação Inline (Leva direto pro seu link de afiliado)
     reply_markup = None
@@ -3006,6 +3010,9 @@ def formatar_texto_facebook(oportunidade, preco_antigo=None):
     Formata a legenda da oferta para Página do Facebook SEM link externo no post principal
     (estratégia anti-restrição de alcance da Meta; o link vai automaticamente no 1º comentário).
     """
+    if oportunidade.get("legenda_pronta"):
+        aviso = "\n👇 Link no 1º comentário." if oportunidade.get("url_afiliado") else ""
+        return f"{oportunidade['legenda_pronta']}{aviso}"
     copy = oportunidade.get("copy_venda", {})
     titulo = (copy.get("titulo") or oportunidade.get("nome_produto") or "Super Oferta!").strip()
     corpo = (copy.get("corpo") or "").strip()
@@ -4095,6 +4102,46 @@ def enriquecer_oportunidades_com_radar(oportunidades_dict, df_produtos):
     return oportunidades_dict
 
 
+def _publicar_raio_x_isolado(conn_db, df_produtos):
+    """Publica o Raio-X do Preço do dia no Telegram e no Facebook. Retorna o SKU usado ou None."""
+    canais = []
+    caso = None
+    try:
+        if raio_x_preco.ja_publicado_hoje(conn_db):
+            logging.info("🔎 Raio-X do Preço já publicado hoje.")
+            return None
+        caso = raio_x_preco.escolher(
+            conn_db, _converter_candidatas_para_lista(df_produtos),
+            filtro=lambda item: _bonus_nicho_gamestore(item) >= 180,
+        )
+        if not caso:
+            logging.info("🔎 Raio-X do Preço: nenhum caso com histórico suficiente nesta rodada.")
+            return None
+        oferta = caso["oferta"]
+        bot_token, chat_id = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+        # Telegram primeiro: a foto aceita lá é reaproveitada no Facebook.
+        if bot_token and chat_id and enviar_oportunidade_telegram(
+            bot_token, chat_id, oferta, imagem_url=oferta["imagem_url"]
+        ):
+            canais.append("telegram")
+        disparar_facebook_page(
+            {"oportunidades": [oferta]}, max_posts=1,
+            registrar=lambda _op, canal: canais.append(canal),
+        )
+    except Exception as err:
+        logging.warning(f"Falha isolada no Raio-X do Preço (ofertas preservadas): {type(err).__name__}")
+    if not canais:
+        return None
+    # Registra mesmo com falha parcial: repetir o post seria pior do que perder um canal.
+    storage_db.registrar_postagem(
+        conn_db, sku=oferta["sku_selecionado"], loja=oferta["loja"], preco_postado=oferta["preco_atual"],
+        canal_resumo=f"{raio_x_preco.CANAL}:{','.join(canais)}",
+    )
+    raio_x_preco.marcar_publicado(conn_db, caso)
+    logging.info("🔎 Raio-X do Preço publicado (%s, %s) em %s.", caso["tipo"], oferta["sku_selecionado"], canais)
+    return oferta["sku_selecionado"]
+
+
 def _executar_editorial_isolado(
     conn_db,
     oportunidades_dict=None,
@@ -4235,6 +4282,11 @@ def main(argv=None):
 
         # Atualiza o Radar de Queda Real de Preço (180d via SQLite) ANTES do filtro de 72h
         df_produtos = enriquecer_e_atualizar_historico_precos(df_produtos, conn=conn_db, dias=180)
+
+        if _env_bool_flag("RAIO_X_ENABLED", False):
+            sku_raio_x = _publicar_raio_x_isolado(conn_db, df_produtos)
+            if sku_raio_x:
+                historico_postados = carregar_historico_postados(horas_validade=72, conn=conn_db)
 
         df_produtos = aplicar_filtro_anti_repeticao_72h(df_produtos, historico_postados)
         if df_produtos.empty:

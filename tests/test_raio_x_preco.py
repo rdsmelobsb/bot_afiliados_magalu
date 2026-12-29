@@ -1,0 +1,128 @@
+"""Raio-X do Preço: classificação, textos, escolha do dia e publicação."""
+from datetime import date, timedelta
+from unittest.mock import Mock
+
+import pandas as pd
+import pytest
+
+import magalu_scrapper as bot
+import raio_x_preco as raio
+import storage_db
+
+HOJE = "2026-12-29"
+
+
+def _serie(precos, passo=1, hoje=HOJE):
+    fim = date.fromisoformat(hoje)
+    n = len(precos)
+    return [((fim - timedelta(days=(n - i) * passo)).isoformat(), p) for i, p in enumerate(precos)]
+
+
+def test_queda_real_cita_somente_o_que_foi_anotado():
+    a = raio.analisar(186.69, 349.9, _serie([349.0] * 14), HOJE)
+    assert a["tipo"] == "real" and raio.recomenda_compra(a)
+    texto = raio.montar_texto("Ratchet", a)
+    assert "Em 14 deles custava R$ 349,00." in texto
+    assert "R$ 186,69: 46% abaixo" in texto and "menor preço que já anotei" in texto
+
+
+@pytest.mark.parametrize("preco,compra", [(169.9, True), (319.9, False)])
+def test_preco_que_oscila(preco, compra):
+    serie = _serie([325.0] * 4 + [169.9] * 3 + [319.9] * 3 + [169.9] * 2 + [310.0] * 2)
+    a = raio.analisar(preco, None, serie, HOJE)
+    assert a["tipo"] == "oscila" and raio.recomenda_compra(a) is compra
+    texto = raio.montar_texto("Stellar Blade", a)
+    assert f"em {3 if compra else 2} momentos" in texto and "Em outros 9 dias, custava R$ 310,00" in texto
+    assert ("eu esperaria" in texto) is not compra
+
+
+def test_preco_de_sempre_nao_acusa_a_loja():
+    a = raio.analisar(270.57, 541.16, _serie([270.57] * 27, passo=2), HOJE)
+    assert a["tipo"] == "normal" and not raio.recomenda_compra(a)
+    texto = raio.montar_texto("Fifine", a)
+    assert "de R$ 541,16 por R$ 270,57, 50% off" in texto and "custava R$ 270,57 em todos" in texto
+    assert not any(t in texto.lower() for t in ("falso", "mentira", "fraude", "engan"))
+
+
+@pytest.mark.parametrize("preco,antigo,serie", [
+    (186.69, 349.9, _serie([349.0] * 11)),                  # pouco histórico
+    (1157.79, 1999.9, _serie([1157.79] * 20)),              # promoção longa ainda em curso (< 30 dias)
+    (270.57, 541.16, _serie([541.0] + [270.57] * 26, 2)),   # o preço cheio foi visto
+    (100.0, 999.0, _serie([999.0] * 20)),                   # queda improvável
+    (100.0, None, _serie([100.0] * 40)),                    # nada a dizer
+    (float("nan"), 200.0, _serie([200.0] * 20)),
+])
+def test_sem_base_nao_ha_post(preco, antigo, serie):
+    assert raio.analisar(preco, antigo, serie, HOJE) is None
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = storage_db.conectar_db(str(tmp_path / "t.db"))
+    storage_db.inicializar_db(c)
+    hoje = date.today().isoformat()
+    for sku, precos, passo in (("MAGALU_real", [349.0] * 14, 1), ("MAGALU_normal", [270.57] * 20, 2)):
+        for dia, p in _serie(precos, passo, hoje):
+            storage_db.registrar_preco_dia(c, sku, "Magalu", p, data_coleta=dia)
+    c.commit()
+    yield c
+    c.close()
+
+
+def _produtos():
+    base = {"loja": "Magalu", "categoria": "Games", "imagem_url": "https://img/1.jpg", "url_afiliado": "https://loja/p"}
+    return [
+        {**base, "sku": "MAGALU_real", "nome_produto": "Jogo <A> & B PS5", "preco_atual": 186.69, "preco_antigo": 349.9},
+        {**base, "sku": "MAGALU_normal", "nome_produto": "Headset Gamer", "preco_atual": 270.57, "preco_antigo": 541.16},
+    ]
+
+
+def test_alterna_tipo_e_nao_questiona_oferta_do_proprio_canal(conn):
+    assert raio.escolher(conn, _produtos())["tipo"] == "real"
+    storage_db.definir_metadado(conn, raio.CHAVE_TIPO, "real")
+    caso = raio.escolher(conn, _produtos())
+    assert caso["tipo"] == "normal" and caso["oferta"]["url_afiliado"] == ""
+    antes = (pd.Timestamp.now() - pd.Timedelta(days=10)).isoformat()
+    storage_db.registrar_postagem(conn, "MAGALU_normal", "Magalu", 270.57, "telegram", antes)
+    assert raio.escolher(conn, _produtos())["tipo"] == "real"
+
+
+@pytest.fixture
+def envio(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "@c")
+    monkeypatch.setattr(bot, "baixar_imagem_jpeg", lambda url: None)
+    monkeypatch.setattr(bot, "resolver_pagina", lambda: ("1", "p"))
+    comentario = Mock(return_value=True)
+    monkeypatch.setattr(bot, "publicar_comentario", comentario)
+    post = Mock(return_value=Mock(status_code=200, json=lambda: {"id": "9"}))
+    monkeypatch.setattr(bot.requests, "post", post)
+    return post, comentario
+
+
+def test_publica_uma_vez_por_dia_nos_dois_canais(conn, envio):
+    post, comentario = envio
+    df = pd.DataFrame(_produtos())
+    assert bot._publicar_raio_x_isolado(conn, df) == "MAGALU_real"
+    tg, fb = (c.kwargs["data"] for c in post.call_args_list)
+    assert "Jogo &lt;A&gt; &amp; B PS5" in tg["caption"] and "https://loja/p" in tg["reply_markup"]
+    assert "Jogo <A> & B PS5" in fb["message"] and "https://" not in fb["message"]
+    assert "https://loja/p" in comentario.call_args.args[2]
+    row = conn.execute("SELECT sku, canal_resumo FROM historico_postados").fetchone()
+    assert tuple(row) == ("MAGALU_real", "raio_x:telegram,facebook.feed")
+    assert bot._publicar_raio_x_isolado(conn, df) is None
+    assert post.call_count == 2
+
+
+def test_falha_total_libera_nova_tentativa_e_nao_interrompe(conn, envio):
+    post, _ = envio
+    post.side_effect = OSError("rede")
+    assert bot._publicar_raio_x_isolado(conn, pd.DataFrame(_produtos())) is None
+    assert not raio.ja_publicado_hoje(conn)
+    assert conn.execute("SELECT COUNT(*) FROM historico_postados").fetchone()[0] == 0
+
+
+def test_falha_no_facebook_nao_repete_no_telegram(conn, envio, monkeypatch):
+    monkeypatch.setattr(bot, "disparar_facebook_page", Mock(side_effect=OSError("rede")))
+    assert bot._publicar_raio_x_isolado(conn, pd.DataFrame(_produtos())) == "MAGALU_real"
+    assert raio.ja_publicado_hoje(conn)

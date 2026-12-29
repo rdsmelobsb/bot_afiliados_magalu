@@ -176,6 +176,7 @@ Configure em `Settings` → `Secrets and variables` → `Actions`:
 | `FACEBOOK_MAX_POSTS` / `TELEGRAM_MAX_POSTS` | Env (Workflow) | Limites anti-fadiga por rodada (`1` no Feed FB, `5` no Telegram) | Configurado |
 | `IG_ENABLED` / `AMAZON_ENABLED` | Env (Workflow) | Flags de ativação do Instagram (`true`) e Amazon Brasil (`true`) | Configurado |
 | `EXIGIR_QUEDA_REAL` | Env (Workflow) | Só publica item com `>= 5` dias de histórico e preço `>= 5%` abaixo da mediana; o desconto anunciado pela loja não conta (até 1 pauta quente sem queda por rodada) | Configurado (`true`) |
+| `RAIO_X_ENABLED` | Env (Workflow) | Raio-X do Preço (`raio_x_preco.py`): 1 post por dia no Telegram e no Facebook com queda comprovada, preço que oscila ou desconto anunciado sem queda no período; texto fixo, sem IA | Configurado (`true`) |
 | `IG_REELS_ENABLED` / `IG_STORIES_ENABLED` / `IG_FEED_OFERTAS_ENABLED` | Env (Workflow) | Controle granular de formatos no Instagram (`true` / `true` / `false`) | Configurado |
 | `REEL_BROLL_ENABLED` / `REEL_OUTRO_ENABLED` | Env (Workflow) | Ativa B-Rolls (`assets/backgrounds/`) e Outro 2s (`assets/outros/`) nos Reels (`true` por padrão) | Configurado |
 | `X_*` / `THREADS_ACCESS_TOKEN` | Secret | Mantidos opcionais/inativos (`X_ENABLED=false`, `THREADS_ENABLED=false`) | Não |
