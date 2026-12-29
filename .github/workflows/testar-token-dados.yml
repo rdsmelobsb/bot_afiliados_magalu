@@ -1,0 +1,39 @@
+# Só leitura: confere se o DATA_REPO_TOKEN enxerga o banco. Não roda o bot nem publica nada.
+name: 'Testar token do banco (não publica)'
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/intelligent-thompson-ui2tf3']
+    paths: ['.github/workflows/testar-token-dados.yml']
+
+permissions: {}
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 'Consultar release db-latest com o DATA_REPO_TOKEN'
+        env:
+          GH_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+          DATA_REPO: ${{ vars.DATA_REPO_OWNER_NAME }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then echo "::error::DATA_REPO_TOKEN vazio ou inexistente"; exit 1; fi
+          case "${GH_TOKEN}" in
+            github_pat_*) echo "Tipo: fine-grained" ;;
+            ghp_*) echo "Tipo: clássico" ;;
+            *) echo "Tipo: formato inesperado (valor colado errado?)" ;;
+          esac
+          consultar() {
+            gh api -i "$1" 2>/dev/null > resposta.txt || true
+            head -n 1 resposta.txt | tr -d '\r'
+          }
+          echo "Token válido: $(consultar rate_limit)"
+          grep -i '^github-authentication-token-expiration' resposta.txt || echo "Sem data de expiração informada"
+          echo "Repositório de dados: $(consultar "repos/${DATA_REPO}")"
+          RELEASE=$(consultar "repos/${DATA_REPO}/releases/tags/db-latest")
+          echo "Release db-latest: ${RELEASE}"
+          case "${RELEASE}" in
+            *" 200"*) echo "✅ O token consegue ler o banco." ;;
+            *) echo "::error::O token não consegue ler o banco (${RELEASE})"; exit 1 ;;
+          esac
