@@ -1,139 +1,195 @@
 """Card 4:5 (1080x1350) do Raio-X do Preço para o feed do Instagram: o histórico anotado em gráfico."""
 from datetime import date
+import math
 import os
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
-from media_generator import (
-    OUTPUT_DIR, _ajustar_fonte_para_largura, _carregar_fonte, _colar_produto_no_palco,
-    _formatar_brl, _quebrar_texto_por_px,
-)
+from media_generator import OUTPUT_DIR, _colar_produto_no_palco, _formatar_brl
 
-W, H, PAD = 1080, 1350, 68
-FUNDO, PAPEL = (244, 246, 250), (255, 255, 255)
-TEXTO, SECUNDARIO, GRADE = (17, 24, 39), (75, 85, 99), (221, 226, 235)
-LINHA, REFERENCIA = (42, 120, 214), (107, 114, 128)
-MANCHETE = {
-    "real": "A queda é de verdade",
-    "oscila": "Esse preço sobe e desce",
-    "normal": "Desconto grande, preço de sempre",
+W, H, PAD = 1080, 1350, 64
+K = 2  # Desenha no dobro do tamanho e reduz no fim, para linhas e curvas sem serrilhado.
+FONTE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts", "Archivo.ttf")
+CLARO = (250, 250, 245)
+# fundo, destaque, texto secundário (contraste >= 4,5:1 sobre o fundo), área do gráfico
+CORES = {
+    "real": ((6, 60, 45), (190, 245, 70), (170, 205, 190), (190, 245, 70)),
+    "oscila": ((38, 28, 110), (255, 200, 60), (190, 186, 230), (150, 120, 255)),
+    "normal": ((94, 16, 40), (255, 150, 120), (232, 184, 194), (255, 150, 120)),
 }
 
 
-def _resumo(a):
-    hoje = _formatar_brl(a["preco"])
-    if a["tipo"] == "real":
-        return f"Em {a['dias_comum']} de {a['dias']} dias custava {_formatar_brl(a['comum'])}. Hoje: {hoje}."
-    if a["tipo"] == "oscila":
-        fecho = "Hoje está na parte baixa." if a["em_baixa"] else "Como já baixou antes, eu esperaria."
-        return f"Já chegou à faixa de {_formatar_brl(a['piso'])} em {a['vezes']} momentos. {fecho}"
-    return f"Anotei o preço em {a['dias']} dias e não vi {_formatar_brl(a['preco_antigo'])} em nenhum."
+def _fonte(tamanho, peso=500, largura=100):
+    fonte = ImageFont.truetype(FONTE, round(tamanho * K))
+    fonte.set_variation_by_axes([peso, largura])
+    return fonte
 
 
-def _quebrar_resumo(draw, texto, fonte, largura):
-    """Quebra sem separar "R$" do valor."""
+def _misturar(cor_a, cor_b, parte_b):
+    return tuple(round(a + (b - a) * parte_b) for a, b in zip(cor_a, cor_b))
+
+
+def _texto(draw, x, y, texto, fonte, cor, ancora="ls"):
+    draw.text((x * K, y * K), texto, font=fonte, fill=cor, anchor=ancora)
+
+
+def _caber(texto, tamanho, largura_max, peso, largura=100):
+    """Maior fonte, até `tamanho`, em que o texto cabe na largura."""
+    fonte = _fonte(tamanho, peso, largura)
+    medida = fonte.getlength(texto) / K
+    return fonte if medida <= largura_max else _fonte(tamanho * largura_max / medida * 0.99, peso, largura)
+
+
+def _quebrar(texto, fonte, largura_max, max_linhas):
+    """Quebra por palavra, sem separar "R$" do valor; corta com reticências se passar do limite."""
     linhas = [""]
-    for palavra in texto.replace("R$ ", "R$\u00a0").split(" "):
+    for palavra in " ".join(str(texto).split()).replace("R$ ", "R$\u00a0").split(" "):
         tentativa = f"{linhas[-1]} {palavra}".strip(" ")
-        if linhas[-1] and draw.textlength(tentativa, font=fonte) > largura:
+        if linhas[-1] and fonte.getlength(tentativa) > largura_max * K:
             linhas.append(palavra)
         else:
             linhas[-1] = tentativa
+    if len(linhas) > max_linhas:
+        ultima = linhas[max_linhas - 1]
+        while ultima and fonte.getlength(ultima + "…") > largura_max * K:
+            ultima = ultima[:-1]
+        linhas = [*linhas[:max_linhas - 1], ultima.rstrip(" ,.-…") + "…"]
     return linhas
 
 
-def _texto(draw, x, y, texto, tamanho, cor, bold=False, ancora="la"):
-    draw.text((x, y), texto, font=_carregar_fonte(tamanho, bold=bold), fill=cor, anchor=ancora)
+def _mensagens(a):
+    """(número de destaque, manchete, resumo)."""
+    hoje = _formatar_brl(a["preco"])
+    if a["tipo"] == "real":
+        return (
+            f"−{math.floor(a['queda'] * 100)}%", "A queda é de verdade",
+            f"Em {a['dias_comum']} dos {a['dias']} dias que anotei custava {_formatar_brl(a['comum'])}.",
+        )
+    if a["tipo"] == "oscila":
+        if a["em_baixa"]:
+            return hoje, "Sobe e desce. Hoje está na baixa", f"É a {a['vezes']}ª vez que vejo o preço nessa faixa."
+        return hoje, "Sobe e desce. Eu esperaria", (
+            f"Já vi na faixa de {_formatar_brl(a['piso'])} em {a['vezes']} momentos diferentes."
+        )
+    return (
+        f"{math.floor(a['anunciado'] * 100)}% off?", "Desconto grande, preço de sempre",
+        f"Em {a['dias']} dias anotados, não vi {_formatar_brl(a['preco_antigo'])} em nenhum.",
+    )
 
 
-def _grafico(draw, a, serie, caixa):
-    """Escala começa em zero para não exagerar variações pequenas."""
-    x0, y0, x1, y1 = caixa
+def _etiqueta(draw, x, y, texto, fundo, cor, lado):
+    """Etiqueta do preço de hoje; `lado` diz se fica acima ou abaixo do ponto."""
+    fonte = _fonte(40, 800)
+    largura, altura = fonte.getlength(texto) / K + 44, 68
+    x1 = min(x + 34, W - PAD)
+    topo = y - 34 - altura if lado == "acima" else y + 34
+    draw.rounded_rectangle([(x1 - largura) * K, topo * K, x1 * K, (topo + altura) * K], radius=18 * K, fill=fundo)
+    draw.text(((x1 - largura / 2) * K, (topo + altura / 2) * K), texto, font=fonte, fill=cor, anchor="mm")
+
+
+def _grafico(canvas, a, serie, topo, base, cores):
+    """Ocupa a largura toda. A escala começa em zero para não exagerar variações pequenas."""
+    fundo, destaque, suave, area = cores
+    draw = ImageDraw.Draw(canvas)
     dias = [date.fromisoformat(d) for d, _ in serie]
     precos = [p for _, p in serie]
-    referencia = a.get("preco_antigo") if a["tipo"] == "normal" else None
-    teto = max([*precos, referencia or 0]) * 1.18
+    referencia = a["preco_antigo"] if a["tipo"] == "normal" else None
+    teto = max([*precos, referencia or 0])
     inicio, total = dias[0], max((dias[-1] - dias[0]).days, 1)
+    fim_x = W - PAD - 26
 
     def px(d):
-        return x0 + 14 + (x1 - x0 - 28) * (d - inicio).days / total
+        return PAD + (fim_x - PAD) * (d - inicio).days / total
 
     def py(v):
-        return y1 - (y1 - y0) * v / teto
+        return base - (base - topo) * v / teto
 
-    draw.line([(x0, y1), (x1, y1)], fill=GRADE, width=3)
-    _texto(draw, x0, y1 + 16, dias[0].strftime("%d/%m"), 26, SECUNDARIO)
-    _texto(draw, x1, y1 + 16, f"hoje, {dias[-1].strftime('%d/%m')}", 26, SECUNDARIO, ancora="ra")
+    pontos = [(px(d), py(p)) for d, p in zip(dias, precos)]
+    # Em degraus: o preço muda de uma vez, não aos poucos.
+    degraus = [pontos[0]]
+    for (_, y_ant), (x, y) in zip(pontos, pontos[1:]):
+        degraus += [(x, y_ant), (x, y)]
+
+    # Área em degradê, do destaque ao fundo.
+    contorno = [*degraus, (fim_x, base), (PAD, base)]
+    mascara = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(mascara).polygon([(x * K, y * K) for x, y in contorno], fill=255)
+    y_min = min(y for _, y in pontos)
+    tinta = Image.new("RGB", canvas.size, fundo)
+    pincel = ImageDraw.Draw(tinta)
+    for y in range(int(y_min * K), int(base * K) + 1):
+        forca = 0.60 * (1 - (y / K - y_min) / max(base - y_min, 1)) + 0.06
+        pincel.line([(0, y), (W * K, y)], fill=_misturar(fundo, area, forca))
+    canvas.paste(tinta, (0, 0), mascara)
 
     if referencia:
         y = py(referencia)
-        for x in range(int(x0), int(x1), 24):
-            draw.line([(x, y), (min(x + 13, x1), y)], fill=REFERENCIA, width=4)
-        _texto(draw, x0, y - 12, f"Preço cheio do anúncio: {_formatar_brl(referencia)}", 28, SECUNDARIO, True, "ld")
+        for x in range(PAD, W - PAD - 16, 30):
+            draw.line([(x * K, y * K), ((x + 17) * K, y * K)], fill=CLARO, width=4 * K)
+        _texto(draw, PAD, y - 18, f"Preço cheio do anúncio: {_formatar_brl(referencia)}", _fonte(32, 700), CLARO)
 
-    pontos = [(px(d), py(p)) for d, p in zip(dias, precos)]
-    draw.line(pontos, fill=LINHA, width=6, joint="curve")
+    draw.line([(x * K, y * K) for x, y in degraus], fill=destaque, width=9 * K, joint="curve")
     for x, y in pontos[:-1]:
-        draw.ellipse([x - 8, y - 8, x + 8, y + 8], fill=LINHA, outline=PAPEL, width=2)
+        draw.ellipse([(x - 6) * K, (y - 6) * K, (x + 6) * K, (y + 6) * K], fill=fundo)
 
     maior = max(precos[:-1])
     if not referencia and maior > precos[-1] * 1.1:
-        x, y = pontos[precos.index(maior)]
-        ancora = "ld" if x < (x0 + x1) / 2 else "rd"
-        _texto(draw, x0 if ancora == "ld" else x1, y - 20, f"Maior anotado: {_formatar_brl(maior)}", 28, SECUNDARIO, True, ancora)
+        x = min(max(pontos[precos.index(maior)][0], PAD), W - PAD - 420)
+        _texto(draw, x, py(maior) - 24, f"Já custou {_formatar_brl(maior)}", _fonte(32, 700), CLARO)
 
     x, y = pontos[-1]
-    draw.ellipse([x - 19, y - 19, x + 19, y + 19], fill=PAPEL)
-    draw.ellipse([x - 14, y - 14, x + 14, y + 14], fill=LINHA)
-    # No patamar alto o rótulo fica acima, para não cruzar a linha que sobe até o ponto.
-    abaixo = y + 90 < y1 and precos[-1] <= min(precos) * 1.1
-    _texto(draw, x1, y + 30 if abaixo else y - 30, f"Hoje: {_formatar_brl(a['preco'])}", 40, TEXTO, True,
-           "ra" if abaixo else "rd")
+    for raio, cor in ((26, _misturar(fundo, destaque, 0.45)), (17, CLARO)):
+        draw.ellipse([(x - raio) * K, (y - raio) * K, (x + raio) * K, (y + raio) * K], fill=cor)
+    baixo = precos[-1] <= min(precos) * 1.1 and base - y > 130
+    _etiqueta(draw, x, y, f"Hoje {_formatar_brl(a['preco'])}", CLARO, fundo, "abaixo" if baixo else "acima")
+
+    fonte = _fonte(28, 600)
+    _texto(draw, PAD, base + 42, dias[0].strftime("%d/%m"), fonte, suave)
+    _texto(draw, W - PAD, base + 42, dias[-1].strftime("%d/%m"), fonte, suave, "rs")
+    _texto(draw, W / 2, base + 42, "cada ponto é um dia anotado", _fonte(28, 500), suave, "ms")
 
 
 def gerar_card(nome, analise, serie, img_bytes=None, arquivo_saida=None):
     """`serie` inclui o preço de hoje como último ponto. Retorna o caminho do JPEG."""
     arquivo_saida = arquivo_saida or os.path.join(OUTPUT_DIR, "raio_x_preco.jpg")
     os.makedirs(os.path.dirname(arquivo_saida) or ".", exist_ok=True)
-    canvas = Image.new("RGB", (W, H), FUNDO)
+    cores = fundo, destaque, suave, _ = CORES[analise["tipo"]]
+    canvas = Image.new("RGB", (W * K, H * K), fundo)
     draw = ImageDraw.Draw(canvas)
     largura = W - PAD * 2
+    numero, manchete, resumo = _mensagens(analise)
 
-    _texto(draw, PAD, 64, "RAIO-X DO PREÇO", 30, SECUNDARIO, True)
-    _texto(draw, W - PAD, 64, "@gamestore.afiliado", 28, SECUNDARIO, ancora="ra")
-    y = 122
-    fonte = _carregar_fonte(66, bold=True)
-    for linha in _quebrar_texto_por_px(draw, MANCHETE[analise["tipo"]], fonte, largura, max_linhas=2):
-        draw.text((PAD, y), linha, font=fonte, fill=TEXTO)
-        y += 80
+    _texto(draw, PAD, 90, "Raio-X do Preço", _fonte(34, 800, 112), CLARO)
+    _texto(draw, W - PAD, 90, "@gamestore.afiliado", _fonte(30, 500), suave, "rs")
 
-    x_nome, y_nome, altura = PAD, y + 24, 150
-    if img_bytes:
-        draw.rounded_rectangle([PAD, y_nome, PAD + altura, y_nome + altura], radius=18, fill=PAPEL)
-        if _colar_produto_no_palco(canvas, img_bytes, PAD, y_nome, altura, altura, margem=10):
-            x_nome += altura + 28
-    fonte = _carregar_fonte(38, bold=False)
-    linhas = _quebrar_texto_por_px(draw, nome, fonte, W - PAD - x_nome, max_linhas=2)
-    if x_nome == PAD:
-        altura = 50 * len(linhas)
-    y_linha = y_nome + (altura - 50 * len(linhas)) // 2
-    for linha in linhas:
-        draw.text((x_nome, y_linha), linha, font=fonte, fill=TEXTO)
-        y_linha += 50
+    foto = 236 if img_bytes else 0
+    if foto:
+        x, y = W - PAD - foto, 138
+        # A foto entra em um quadro próprio porque o auxiliar trabalha em pixels finais.
+        quadro = Image.new("RGB", (foto * K, foto * K), (255, 255, 255))
+        if _colar_produto_no_palco(quadro, img_bytes, 0, 0, foto * K, foto * K, margem=14 * K):
+            mascara = Image.new("L", quadro.size, 0)
+            ImageDraw.Draw(mascara).rounded_rectangle([0, 0, foto * K, foto * K], radius=28 * K, fill=255)
+            canvas.paste(quadro, (x * K, y * K), mascara)
+        else:
+            foto = 0
+    livre = largura - (foto + 32 if foto else 0)
+    _texto(draw, PAD - 6, 298, numero, _caber(numero, 210, livre, 900, 110), destaque)
+    fonte = _fonte(36, 500)
+    y = 356
+    for linha in _quebrar(nome, fonte, livre, 1 if not foto else 2):
+        _texto(draw, PAD, y, linha, fonte, suave)
+        y += 44
 
-    topo, base = y_nome + altura + 32, 1048
-    draw.rounded_rectangle([PAD, topo, W - PAD, base], radius=24, fill=PAPEL)
-    _texto(draw, PAD + 36, topo + 28, f"Preço nos {analise['dias']} dias anotados e hoje", 28, SECUNDARIO)
-    _grafico(draw, analise, serie, (PAD + 36, topo + 90, W - PAD - 36, base - 72))
+    _texto(draw, PAD, 488, manchete, _caber(manchete, 60, largura, 800), CLARO)
+    _grafico(canvas, analise, serie, 640, 1090, cores)
 
-    y = base + 34
-    fonte = _carregar_fonte(38, bold=True)
-    for linha in _quebrar_resumo(draw, _resumo(analise), fonte, largura):
-        draw.text((PAD, y), linha, font=fonte, fill=TEXTO)
-        y += 50
-    pergunta = "Comente o produto que você quer que eu confira"
-    fonte, _, _ = _ajustar_fonte_para_largura(draw, pergunta, tam_max=32, max_width=largura, bold=False)
-    draw.text((PAD, H - 92), pergunta, font=fonte, fill=SECUNDARIO)
+    fonte = _fonte(38, 600)
+    y = 1202
+    for linha in _quebrar(resumo, fonte, largura, 2):
+        _texto(draw, PAD, y, linha, fonte, CLARO)
+        y += 46
+    _texto(draw, PAD, H - 48, "Comente o produto que você quer que eu confira", _fonte(32, 700), destaque)
 
-    canvas.save(arquivo_saida, format="JPEG", quality=93)
+    canvas.resize((W, H), Image.Resampling.LANCZOS).save(arquivo_saida, format="JPEG", quality=93)
     return arquivo_saida
