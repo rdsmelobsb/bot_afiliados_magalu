@@ -3,9 +3,6 @@ name: 'Testar token do banco (não publica)'
 
 on:
   workflow_dispatch:
-  push:
-    branches: ['claude/intelligent-thompson-ui2tf3']
-    paths: ['.github/workflows/testar-token-dados.yml']
 
 permissions: {}
 

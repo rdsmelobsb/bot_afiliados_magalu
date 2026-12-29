@@ -130,7 +130,8 @@ jobs:
           AMAZON_ASSOCIATE_TAG: ${{ secrets.AMAZON_ASSOCIATE_TAG }}
           FACEBOOK_MAX_POSTS: '1'
           FB_TOP3_NOITE_ENABLED: 'true'
-          TELEGRAM_MAX_POSTS: '10'
+          TELEGRAM_MAX_POSTS: '5'
+          EXIGIR_QUEDA_REAL: 'true' # só publica preço >=5% abaixo da mediana do próprio histórico
           EDITORIAL_ENABLED: 'true'
           EDITORIAL_FB_POR_RODADA: '2'
           EDITORIAL_FB_TODAS_RODADAS: 'true'

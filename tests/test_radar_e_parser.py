@@ -475,7 +475,7 @@ class TestRadar180dEParserGemini(unittest.TestCase):
             "FACEBOOK_MAX_POSTS: '1'",
             "FB_TOP3_NOITE_ENABLED: 'true'",
             "EDITORIAL_FB_POR_RODADA: '2'",
-            "TELEGRAM_MAX_POSTS: '10'",
+            "TELEGRAM_MAX_POSTS: '5'",
         ):
             self.assertIn(flag, wf_txt)
 

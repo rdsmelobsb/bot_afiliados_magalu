@@ -1993,6 +1993,34 @@ def enviar_email_oportunidades(email_disparo, senha, email_destinatario, oportun
         logging.error(f"Erro no envio de e-mail: {e}")
 
 
+# Fotos que o Telegram aceitou por URL nesta execução: imagem_url -> file_id do post no canal.
+_FOTOS_NO_TELEGRAM = {}
+
+
+def _baixar_foto_do_telegram(imagem_url):
+    """Baixa a foto já publicada no canal. O CDN da Magalu responde 403 ao GitHub Actions."""
+    file_id = _FOTOS_NO_TELEGRAM.get(imagem_url)
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not file_id or not bot_token:
+        return None
+    try:
+        info = requests.get(
+            f"https://api.telegram.org/bot{bot_token}/getFile", params={"file_id": file_id}, timeout=12
+        )
+        if info.status_code != 200:
+            logging.warning(f"Telegram getFile retornou status {info.status_code}.")
+            return None
+        caminho = info.json()["result"]["file_path"]
+        foto = requests.get(f"https://api.telegram.org/file/bot{bot_token}/{caminho}", timeout=15)
+        if foto.status_code == 200 and len(foto.content) > 500:
+            return foto.content
+        logging.warning(f"Foto no Telegram indisponível (status {foto.status_code}).")
+    except Exception as e:
+        # Só o tipo: a mensagem do requests inclui a URL, que contém o token.
+        logging.warning(f"Erro ao baixar foto do Telegram: {type(e).__name__}")
+    return None
+
+
 def baixar_imagem_jpeg(imagem_url):
     """
     Baixa a imagem do produto e converte qualquer formato (.webp, .png, etc.)
@@ -2016,6 +2044,7 @@ def baixar_imagem_jpeg(imagem_url):
         "Referer": "https://www.mercadolivre.com.br/" if "mlstatic" in imagem_url else "https://www.magazinevoce.com.br/"
     }
 
+    status_recusados = []
     for url_img_atual in urls_tentativa:
         try:
             img_resp = requests.get(url_img_atual, headers=headers_img, timeout=12)
@@ -2038,9 +2067,15 @@ def baixar_imagem_jpeg(imagem_url):
                     except Exception as conv_err:
                         logging.warning(f"Falha ao converter imagem via Pillow: {conv_err}")
                 return img_bytes
+            status_recusados.append(img_resp.status_code)
         except Exception as e:
             logging.warning(f"Erro ao baixar imagem ({url_img_atual}): {e}")
 
+    foto_telegram = _baixar_foto_do_telegram(imagem_url)
+    if foto_telegram:
+        return foto_telegram
+    if status_recusados:
+        logging.info(f"Download direto da foto recusado (status {status_recusados}): {imagem_url}")
     return None
 
 
@@ -2158,6 +2193,11 @@ def enviar_oportunidade_telegram(bot_token, chat_id, oportunidade, imagem_url=No
             resp = requests.post(url_api, data=payload, timeout=12)
             if resp.status_code == 200:
                 logging.info(f"Oportunidade postada com foto (URL) no Telegram: {titulo[:35]}...")
+                try:
+                    # A última variação é a de maior resolução.
+                    _FOTOS_NO_TELEGRAM[imagem_url] = resp.json()["result"]["photo"][-1]["file_id"]
+                except (KeyError, IndexError, TypeError, ValueError):
+                    logging.warning("Telegram não devolveu a foto do post; Reels/Stories podem pular a oferta.")
                 return True
             else:
                 logging.warning(f"Telegram retornou status {resp.status_code} na foto via URL: {resp.text}")
@@ -2877,6 +2917,34 @@ def aplicar_filtro_cesta_ofertas(produtos, teto_jogo=None, exigir_oferta_real=Tr
         stats["pautas_quentes"],
         stats["fora_nicho"],
         stats["sem_desconto"],
+    )
+    if is_df:
+        return produtos.loc[mascara].copy()
+    return [item for item, ok in zip(linhas, mascara) if ok]
+
+
+def aplicar_filtro_queda_real(produtos, min_dias=5, min_queda=5.0, max_quentes=1):
+    """
+    Mantém só itens com pelo menos `min_dias` de histórico e preço `min_queda`% abaixo da mediana.
+    O desconto anunciado pela loja não conta. Pautas quentes sem queda ocupam até `max_quentes` vagas.
+    """
+    is_df = hasattr(produtos, "iterrows")
+    linhas = produtos.to_dict(orient="records") if is_df else list(produtos or [])
+
+    mascara = []
+    quentes = 0
+    for item in linhas:
+        dias = item.get("dias_observados") or 0
+        queda = item.get("queda_real_percent") or 0.0
+        comprovada = dias >= min_dias and queda >= min_queda
+        if not comprovada and quentes < max_quentes and eh_pauta_quente_game(item):
+            quentes += 1
+            comprovada = True
+        mascara.append(comprovada)
+
+    logging.info(
+        "Filtro de queda real (>=%.0f%% abaixo da mediana, >=%d dias): %d/%d elegíveis | pautas_quentes=%d",
+        min_queda, min_dias, sum(mascara), len(linhas), quentes,
     )
     if is_df:
         return produtos.loc[mascara].copy()
@@ -3921,6 +3989,7 @@ def enriquecer_e_atualizar_historico_precos(
     quedas_reais = []
     minimas_hist = []
     medias_hist = []
+    dias_hist = []
     registros_para_gravar = []
 
     qtd_minimas = 0
@@ -3939,6 +4008,7 @@ def enriquecer_e_atualizar_historico_precos(
             queda_pct = 0.0
             is_minima = False
             mediana_ref = 0.0
+            dias_obs = 0
 
             descontos.append(desconto_loja(preco, row.get("preco_antigo"))[0])
             if sku and math.isfinite(preco) and preco > 0:
@@ -3982,6 +4052,7 @@ def enriquecer_e_atualizar_historico_precos(
             quedas_reais.append(queda_pct)
             minimas_hist.append(is_minima)
             medias_hist.append(mediana_ref)
+            dias_hist.append(dias_obs)
 
         # FASE B: Gravação em lote somente depois de todas as consultas de comparação
         gravados = storage_db.registrar_precos_lote(conn, registros_para_gravar)
@@ -3999,9 +4070,13 @@ def enriquecer_e_atualizar_historico_precos(
         produtos["queda_real_percent"] = quedas_reais
         produtos["menor_preco_historico"] = minimas_hist
         produtos["preco_medio_historico"] = medias_hist
+        produtos["dias_observados"] = dias_hist
         return produtos
 
-    for row, d, q, m, med in zip(linhas, descontos, quedas_reais, minimas_hist, medias_hist):
+    for row, d, q, m, med, dias_obs in zip(
+        linhas, descontos, quedas_reais, minimas_hist, medias_hist, dias_hist
+    ):
+        row["dias_observados"] = dias_obs
         row["percentual_desconto"] = d
         row["queda_real_percent"] = q
         row["menor_preco_historico"] = m
@@ -4170,8 +4245,10 @@ def main(argv=None):
         logging.info("%d itens elegíveis após o filtro de 72h.", len(df_produtos))
 
         df_elegiveis = aplicar_filtro_cesta_ofertas(df_produtos)
+        if _env_bool_flag("EXIGIR_QUEDA_REAL", False) and not df_elegiveis.empty:
+            df_elegiveis = aplicar_filtro_queda_real(df_elegiveis)
         if df_elegiveis.empty:
-            logging.info("Nenhuma oferta elegível após filtro de cesta/teto. Preservando a vitrine.")
+            logging.info("Nenhuma oferta elegível após filtros de cesta/teto e queda real. Preservando a vitrine.")
             _executar_editorial_isolado(conn_db, ofertas_selecionadas=[], forcar_execucao=args_cli.run_editorial)
             return
 

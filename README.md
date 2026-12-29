@@ -38,7 +38,7 @@ flowchart TD
 
     subgraph Distribuicao ["5. Distribuição Exclusiva (Facebook Gamestore + Telegram)"]
         FB["📘 Facebook Gamestore (Grátis)<br/>Ofertas: 1 no Feed + 1 Reel + 2 Stories<br/>Editorial 15h: Card 4:5 + Story 9:16 + Reel 9:16<br/>(Link de afiliado apenas no 1º comentário)"]
-        TG["📢 Telegram (@promosgeektech) (Grátis)<br/>Até 10 ofertas + Giro Gamestore 4:5 (Botão Inline)"]
+        TG["📢 Telegram (@promosgeektech) (Grátis)<br/>Até 5 ofertas + Giro Gamestore 4:5 (Botão Inline)"]
         EMAIL["📧 E-mail Diário<br/>Resumo HTML + Planilha CSV"]
     end
 
@@ -107,7 +107,7 @@ flowchart TD
 | **Facebook `Gamestore` (Feed)** | **1 oferta** + Top 3 noturno | **1 Card 4:5** (sem narração) | Foto limpa **sem URL** + link automático no **1º comentário** — **100% Grátis** |
 | **Facebook `Gamestore` (Stories)** | **2 Cards 9:16** (Nicho Gamer) | **1 Story 9:16** (sem narração) | Cards HD `1080×1920` via `photo_stories` — **100% Grátis** |
 | **Facebook `Gamestore` (Reels)** | **1 MP4 9:16** (Nicho Gamer) | **1 Reel MP4 9:16** (Safe Zone) | **HyperFrames + Thalita** + link no **1º comentário** — **100% Grátis** |
-| **Telegram** (`@promosgeektech`) | **Top 10** (Mínima Histórica + Queda Real) | **1 Card 4:5** (`GIRO GAMESTORE`) | Foto JPEG + Copy + Botão Inline — **100% Grátis** |
+| **Telegram** (`@promosgeektech`) | **Top 5** (queda real >= 5% vs. mediana) | **1 Card 4:5** (`GIRO GAMESTORE`) | Foto JPEG + Copy + Botão Inline — **100% Grátis** |
 | **E-mail (Gmail)** | **20 + CSV** | — | Resumo HTML + planilha CSV — **100% Grátis** |
 | **Instagram `@gamestore.afiliado`** | **1 Reel + 2 Stories 9:16** (`IG_ENABLED=true`) | **Card 4:5 + Story 9:16 + Reel** | Resumable Upload binário (Reels) + Reuso CDN Meta (Stories/Feed) + polling `FINISHED` — **100% Grátis** |
 | **X (Twitter) / Threads** | **Desativado** | **Desativado** | `X_ENABLED=false` e `THREADS_ENABLED=false` (contas pessoais) |
@@ -172,8 +172,9 @@ Configure em `Settings` → `Secrets and variables` → `Actions`:
 | `DATA_REPO_OWNER_NAME` | Variable | Repo privado das Releases do SQLite (ex: `usuario/alpha-profit-data`) | Sim, no Actions |
 | `IG_USER_ID` | Secret | ID da conta profissional `@gamestore.afiliado` na Meta Graph API | Recomendado |
 | `AMAZON_ASSOCIATE_TAG` | Secret | Tag de Associado Amazon Brasil (padrão `rdsmelobsb-20`) | Recomendado |
-| `FACEBOOK_MAX_POSTS` / `TELEGRAM_MAX_POSTS` | Env (Workflow) | Limites anti-fadiga por rodada (`1` no Feed FB, `10` no Telegram) | Configurado |
+| `FACEBOOK_MAX_POSTS` / `TELEGRAM_MAX_POSTS` | Env (Workflow) | Limites anti-fadiga por rodada (`1` no Feed FB, `5` no Telegram) | Configurado |
 | `IG_ENABLED` / `AMAZON_ENABLED` | Env (Workflow) | Flags de ativação do Instagram (`true`) e Amazon Brasil (`true`) | Configurado |
+| `EXIGIR_QUEDA_REAL` | Env (Workflow) | Só publica item com `>= 5` dias de histórico e preço `>= 5%` abaixo da mediana; o desconto anunciado pela loja não conta (até 1 pauta quente sem queda por rodada) | Configurado (`true`) |
 | `IG_REELS_ENABLED` / `IG_STORIES_ENABLED` / `IG_FEED_OFERTAS_ENABLED` | Env (Workflow) | Controle granular de formatos no Instagram (`true` / `true` / `false`) | Configurado |
 | `REEL_BROLL_ENABLED` / `REEL_OUTRO_ENABLED` | Env (Workflow) | Ativa B-Rolls (`assets/backgrounds/`) e Outro 2s (`assets/outros/`) nos Reels (`true` por padrão) | Configurado |
 | `X_*` / `THREADS_ACCESS_TOKEN` | Secret | Mantidos opcionais/inativos (`X_ENABLED=false`, `THREADS_ENABLED=false`) | Não |
